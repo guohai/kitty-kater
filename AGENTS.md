@@ -123,9 +123,11 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
 - Redact secrets from screen and earlier output before any request. Each request carries only
   the newest screen; history keeps earlier questions and answers, not earlier screens.
 - Leave the agent's input box out of requests: it can hold a placeholder or the agent's guess at
-  the next step. Send agent mode and key-hint footers, Codex's model line, and tmux's status line
-  apart from the content, for use only when asked. Accept an input line only between Claude's
-  rules or above Codex's model line or a footer, never a menu row or a transcript line.
+  the next step. Send agent mode and key-hint footers, the agent's progress and timing lines
+  (spinner, tip, "Churned for 1h 29m 54s · done 6:22 AM"), Codex's model line, and tmux's status
+  line apart from the content, for use only when asked. Answers skip what the user can read at a
+  glance. Accept an input line only between Claude's rules or above Codex's model line or a
+  footer, never a menu row or a transcript line.
 - `/more` reads tmux history from the visible pane that matches the screen by content, locally
   or remotely through `ssh -o BatchMode=yes` and `sh -c`, and otherwise kitty scrollback. Refuse
   ambiguous matches, and never run tmux commands that change state. Processes kitty launches

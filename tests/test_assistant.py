@@ -304,9 +304,9 @@ class PromptTests(unittest.TestCase):
         self.assertEqual(split_interface(claude), ("⏺ Manager pairing works on both devices.",
                                                    ["⏵⏵ auto mode on (shift+tab to cycle)"]))
         content, interface = split_interface(codex)
-        self.assertEqual(content, "• Pushed the branch.\n  Worked for 1m 5s • 7:28 PM\n")
-        self.assertEqual(interface[0], "GPT-6.2-Sol xhigh · ~/Dev/bench · load the latest code")
-        self.assertIn("? for shortcuts", interface[1])
+        self.assertEqual(content, "• Pushed the branch.\n")
+        self.assertEqual(interface[1], "GPT-6.2-Sol xhigh · ~/Dev/bench · load the latest code")
+        self.assertIn("? for shortcuts", interface[2])
         for screen, typed in ((claude, "Mac says"), (codex, "Ask Codex")):
             request = build_messages(Conversation(Path("/unused")), question="what happened?",
                                      window=None, screen=screen)
@@ -316,13 +316,29 @@ class PromptTests(unittest.TestCase):
         menus = ("Bash command\n  rm -rf build\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n\nEsc to cancel\n",
                  "› run the tests\n\n• Ran pytest\n  └ 12 passed\n\n› 1. Yes, proceed (y)\n  2. No (esc)\n\n"
                  "  Press enter to confirm or esc to cancel\n",
-                 "› run the tests\n\n• Working (3s • esc to interrupt)\n",
+                 "⏺ Ran 3 shell commands\n● Ran pytest (12 passed in 3s)\n  ⎿  Running…\n"
+                 "The job ran for 5m and failed.\n",
                  "Pick a model\n› 1. gpt-6.2-sol\n  2. gpt-6.1-sol\n")
         self.assertEqual(split_interface(menus[-1] + "  ? for shortcuts\n"),
                          (menus[-1].rstrip("\n"), ["? for shortcuts"]))
         for screen in menus:
             with self.subTest(screen=screen[:20]):
                 self.assertEqual(split_interface(screen), (screen.rstrip("\n"), []))
+
+    def test_progress_and_timing_lines_are_interface_status(self):
+        claude = ("⏺ Pairing works on both devices.\n\n✻ Churned for 1h 29m 54s · done 6:22 AM\n\n"
+                  "✶ Lollygagging… (1m 49s · ↓ 8.8k tokens)\n  ⎿  Tip: Use /btw to ask a side question\n")
+        codex = "• Pushed the branch.\n\n─ Worked for 2m 05s ─────────\n\n• Working (1m 0s • esc to interrupt)\n"
+        content, interface = split_interface(claude)
+        self.assertEqual(content, "⏺ Pairing works on both devices.\n\n")
+        self.assertEqual(interface, ["✻ Churned for 1h 29m 54s · done 6:22 AM",
+                                     "✶ Lollygagging… (1m 49s · ↓ 8.8k tokens)", "⎿  Tip: Use /btw to ask a side question"])
+        content, interface = split_interface(codex)
+        self.assertEqual(content, "• Pushed the branch.\n\n")
+        self.assertEqual(len(interface), 2)
+        prompt = build_messages(Conversation(Path("/unused")), question="q", window=None, screen=None)[0]["content"]
+        self.assertIn("progress and timing", prompt)
+        self.assertIn("read at a glance", prompt)
 
     def test_answer_length_follows_what_matters(self):
         prompt = build_messages(Conversation(Path("/unused")), question="q", window=None, screen=None)[0]["content"]

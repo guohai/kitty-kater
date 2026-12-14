@@ -77,7 +77,7 @@ The assistant uses a key only with its own address. Its own key goes to `KTM_ASS
 
 **Ctrl+Option+Cmd+E** opens the pane and moves focus into it. In a shell, the pane explains the last completed command and its full available output, with a short fix for straightforward errors. In an agent or any other program, it summarizes the visible screen. Press the shortcut in the pane to return focus to the window it reads. A click works too.
 
-Answers lead with what matters: the task, its results, errors and their causes, and anything waiting for you. They stay short when little matters and say more when more does. Agent modes, key hints, and tmux's status line come up only when you ask about them. The agent's input box is never sent, because it can hold a placeholder or the agent's guess at the next step.
+Answers lead with what matters: the task, its results, errors and their causes, and anything waiting for you. They stay short when little matters and say more when more does. Agent modes, key hints, the agent's progress and timing lines, and tmux's status line come up only when you ask about them, and answers skip what you can read at a glance. The agent's input box is never sent, because it can hold a placeholder or the agent's guess at the next step.
 
 **Automatic help** runs with `--shell-failure-help`. One second after a shell command fails in the focused window, the pane opens beside it with an explanation and a fix. Focus stays in the shell. If the model is unavailable, common errors get a local hint. Automatic help skips coding-agent screens and ambiguous splits.
 
