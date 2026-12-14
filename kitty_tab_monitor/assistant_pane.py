@@ -33,6 +33,7 @@ _PLACEHOLDER = "Ask about this window · /help"
 _IDLE_POLL = 0.25
 _BUSY_POLL = 0.03
 _TARGET_CHECK = 2.0
+_RELAYOUT_DELAY = 0.15           # let a drag finish before redrawing
 _MORE_STEP = 200
 _HELP = (
     "Enter sends · Shift+Enter adds a line · Esc closes · Ctrl+C stops an answer\n"
@@ -62,6 +63,8 @@ class AssistantPane:
         self.busy = None              # generation number of the answer being streamed
         self.generation = 0
         self.started_output = False
+        self.partial = ""             # the streamed part of the current answer
+        self.shown = []               # (kind, text) on screen, redrawn when the width changes
         self.earlier = ""
         self.more_lines = 0
         self.input_shown = False
@@ -106,23 +109,45 @@ class AssistantPane:
         writer.write(text)
         writer.finish()
 
-    def note(self, text: str) -> None:
+    def _render(self, kind: str, text: str) -> None:
+        if kind == "note":
+            self._write(DIM)
+            self._wrapped(text)
+            self._write(NORMAL)
+        elif kind == "question":
+            self._write("\n" + BOLD + _PROMPT + NORMAL)
+            self._wrapped(text, indent=text_width(_PROMPT))
+            self._write("\n")
+        else:
+            self._wrapped(text)
+            self._write("\n")
+
+    def _show(self, kind: str, text: str) -> None:
         self.hide_input()
-        self._write(DIM)
-        self._wrapped(text)
-        self._write(NORMAL)
+        self.shown.append((kind, text))
+        self._render(kind, text)
+
+    def note(self, text: str) -> None:
+        self._show("note", text)
 
     def show_answer(self, text: str) -> None:
-        self.hide_input()
-        self.writer.write(text)
-        self.writer.finish()
-        self._write("\n")
+        self._show("answer", text)
 
     def show_question(self, text: str) -> None:
-        self.hide_input()
-        self._write("\n" + BOLD + _PROMPT + NORMAL)
-        self._wrapped(text, indent=text_width(_PROMPT))
-        self._write("\n")
+        self._show("question", text)
+
+    def relayout(self) -> None:
+        """Redraw everything at the current width: earlier rows were wrapped for the old one."""
+        self._write("\x1b[H\x1b[2J\x1b[3J")
+        self.input_shown = False
+        for kind, text in self.shown:
+            self._render(kind, text)
+        if self.busy is not None:
+            self.writer = WrappedWriter(self._write, self._width)
+            if self.started_output:
+                self.writer.write(self.partial)
+            else:
+                self._write(DIM + "…" + NORMAL)
 
     # --- startup -----------------------------------------------------------
     def start(self) -> None:
@@ -327,6 +352,7 @@ class AssistantPane:
         generation = self.generation
         self.busy = generation
         self.started_output = False
+        self.partial = ""
         self.hide_input()
         self._write(DIM + "…" + NORMAL)
         self._flush()
@@ -355,6 +381,7 @@ class AssistantPane:
                 if not self.started_output:
                     self._write("\r\x1b[K")
                     self.started_output = True
+                self.partial += value
                 self.writer.write(value)
                 continue
             answer, error, done = value
@@ -364,6 +391,9 @@ class AssistantPane:
                     self.writer.write(answer)
             self.writer.finish()
             self._write("\n")
+            displayed = self.partial if self.started_output else answer
+            if displayed:
+                self.shown.append(("answer", displayed))
             if error:
                 self.note(_friendly_error(error, shared=self.cfg.assistant_shared))
             elif not answer:
@@ -378,6 +408,8 @@ class AssistantPane:
         if not self.started_output:
             self._write("\r\x1b[K")
         self.writer.finish()
+        if self.partial:
+            self.shown.append(("answer", self.partial))
         self.note("Stopped.")
 
     # --- keys --------------------------------------------------------------------
@@ -451,7 +483,7 @@ def run(pane: AssistantPane, fd: int) -> None:
     mode[3] &= ~(termios.ICANON | termios.ECHO | termios.ISIG | termios.IEXTEN)
     mode[6][termios.VMIN], mode[6][termios.VTIME] = 1, 0
     resized = []
-    signal.signal(signal.SIGWINCH, lambda *_: resized.append(True))
+    signal.signal(signal.SIGWINCH, lambda *_: resized.append(time.monotonic()))
     decoder = KeyDecoder()
     try:
         termios.tcsetattr(fd, termios.TCSANOW, mode)
@@ -461,7 +493,8 @@ def run(pane: AssistantPane, fd: int) -> None:
         while not pane.closed:
             pane.show_input()
             pane._flush()
-            ready = select.select([fd], [], [], _BUSY_POLL if pane.busy is not None else _IDLE_POLL)[0]
+            wait = _BUSY_POLL if pane.busy is not None else _IDLE_POLL
+            ready = select.select([fd], [], [], min(wait, _RELAYOUT_DELAY) if resized else wait)[0]
             if ready:
                 data = os.read(fd, 4096)
                 if not data:
@@ -475,9 +508,9 @@ def run(pane: AssistantPane, fd: int) -> None:
                 if pane.closed:
                     break
             pane.drain_events()
-            if resized:
+            if resized and time.monotonic() - resized[-1] >= _RELAYOUT_DELAY:
                 resized.clear()
-                changed = True
+                pane.relayout()
             if pane.busy is None and not pane.closed:
                 pane.check_inbox()
             now = time.monotonic()

@@ -30,6 +30,18 @@ PNG = base64.b64decode(
 IMAGE = re.compile(r"\[Image #(\d+)\]")
 # Reused so Claude Code asks to trust the folder only once.
 WORKSPACE = Path.home() / ".cache/kitty-tab-monitor/live-agent"
+# Text the assistant pane must fit to kitty's cells: emoji sequences, flags, combining marks,
+# and languages with their own row-break rules.
+WRAP_SAMPLES = [
+    ("\u26a0\ufe0f ok \u2764\ufe0f ok \u2139\ufe0f ok \U0001F1EF\U0001F1F5 ok \U0001F44D\U0001F3FD ok "
+     "\U0001F468\u200d\U0001F469\u200d\U0001F467 ok \U0001FAE0 ok \u261d\ufe0f ok ") * 3,
+    "Le serveur a répondu : « erreur inattendue » ! Voulez-vous réessayer ? Oui, à 50 %.",
+    "サーバーが予期しないエラーを返しました。ちょっと待ってから、もう一度ジョブを実行してください。",
+    "서버가 예기치 않은 오류를 반환했습니다. 설정 파일을 확인하고 다시 시도하세요.",
+    "服务器返回了意外的错误，请检查配置文件，然后（再次）重试。",
+    "सर्वर ने अप्रत्याशित त्रुटि लौटाई; कॉन्फ़िगरेशन फ़ाइल जाँचें और फिर से प्रयास करें।",
+    "เซิร์ฟเวอร์ส่งคืนข้อผิดพลาดที่ไม่คาดคิด โปรดตรวจสอบไฟล์การกำหนดค่าแล้วลองอีกครั้ง",
+]
 
 
 def wait_for(check, timeout: float, interval: float = 0.2):
@@ -92,6 +104,28 @@ class LiveKittyTests(unittest.TestCase):
         self.assertTrue(overlay, "the lightbox overlay did not open")
         self.rc._run(["send-text", "--match", f"id:{overlay}", "q"])
         self.assertTrue(wait_for(lambda: not copy.exists(), 10), "the lightbox kept its copy after closing")
+
+    def test_assistant_rows_fill_kitty_without_wrapping(self):
+        # Kitty wraps a row again wherever the pane counted a character narrower than kitty draws it.
+        script = (
+            "import json, os, sys, time\n"
+            "from kitty_tab_monitor.pane_terminal import WrappedWriter\n"
+            "width = os.get_terminal_size().columns\n"
+            "for shift in range(12):\n"
+            "    for text in json.loads(sys.argv[1]):\n"
+            "        writer = WrappedWriter(sys.stdout.write, lambda: width)\n"
+            "        writer.write('x' * shift + ' ' + text)\n"
+            "        writer.finish()\n"
+            "print('x' * (width + 3))\n"  # the control row, which kitty must wrap once
+            "print('== END', flush=True)\n"
+            "time.sleep(600)\n")
+        window = self.open_tab([sys.executable, "-c", script, json.dumps(WRAP_SAMPLES)], cwd=ROOT)
+        text = wait_for(lambda: (lambda shown: shown if "== END" in shown else None)(
+            self.rc.get_text(window, extent="all", wrap_markers=True)), 20)
+        self.assertTrue(text, "the wrapping script did not finish")
+        wrapped = [line for line in re.split(r"\r?\n", text) if "\r" in line]
+        self.assertEqual(len(wrapped), 1, "kitty wrapped rows the pane had fitted:\n" + "\n".join(wrapped))
+        self.assertTrue(wrapped[0].startswith("xxxx"), wrapped)
 
     def test_one_clipboard_image_becomes_one_attachment(self):
         clip2png = _default_clip2png()

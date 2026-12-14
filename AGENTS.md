@@ -135,6 +135,13 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
 - Retry a model request once only when nothing has streamed yet and the failure is transient
   (empty reply, error inside the stream, HTTP 429/5xx). Never retry over streamed text, and
   never replace a partial answer with a local hint.
+- The pane wraps its own text, so kitty cannot reflow it. Once a resize settles, redraw
+  everything shown, including a half-streamed answer, at the new width.
+- Count cells as kitty draws them, or kitty wraps the row again. An emoji sequence, a flag, or a
+  letter with its marks is one cluster and never splits across rows. Python's Unicode data lags
+  kitty's, so treat newer emoji as wide. Rows never start with CJK closing punctuation,
+  Japanese small kana, or ー, and never end with opening punctuation. Break Korean only at
+  spaces, and keep French `! ? : ; »` with the word before.
 - Switch a non-`splits` tab to `splits` while a pane is open. Restore the previous layout after
   the tab's last pane closes. Record the tab at startup, because a closed window leaves `ls`.
 - On shutdown, ignore SIGHUP/SIGTERM, then save history before restoring the terminal. Kitty's
@@ -164,7 +171,7 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
 - Run `python3 -m unittest discover -s tests -v` after behavior changes.
 - Run `python3 -m compileall -q kitty_tab_monitor tests`, `python3 -m json.tool config.json`,
   `bash -n install.sh run.sh`, and `git diff --check` before handoff.
-- After changing clipboard upload, the lightbox, or kitty launches, run
+- After changing clipboard upload, the lightbox, kitty launches, or the pane's wrapping, run
   `KTM_LIVE_KITTY_TEST=1 python3 -m unittest tests.test_live_kitty -v` with an image on the
   clipboard. It drives real kitty, tmux, Claude Code, and Codex in background tabs; mocked kitty
   and agents cannot show how those programs actually respond.

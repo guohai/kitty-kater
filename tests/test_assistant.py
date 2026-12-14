@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import shlex
 import signal
 import tempfile
@@ -19,7 +20,9 @@ from kitty_tab_monitor.assistant_pane import AssistantPane, _restore_layout
 from kitty_tab_monitor.config import Config
 from kitty_tab_monitor.earlier import EarlierContent, match_score, remote_host
 from kitty_tab_monitor.kitty_rc import KittyRC
-from kitty_tab_monitor.pane_terminal import KeyDecoder, LineEditor, WrappedWriter, layout_input
+from kitty_tab_monitor.pane_terminal import (
+    KeyDecoder, LineEditor, WrappedWriter, layout_input, printable, text_width,
+)
 
 SOCKET = "unix:/tmp/kitty-test"
 
@@ -108,6 +111,24 @@ class LineEditorTests(unittest.TestCase):
         rows, _, _ = layout_input("› ", "a\nb", 1, 20)
         self.assertEqual(rows, ["› a", "  b"])
 
+    def test_cursor_and_deletion_move_over_whole_clusters(self):
+        editor = LineEditor()
+        editor.handle(("text", "a\u2764\ufe0fb"))
+        editor.handle(("key", "left"))
+        self.assertEqual(editor.cursor, 3)
+        editor.handle(("key", "left"))
+        self.assertEqual(editor.cursor, 1)
+        editor.handle(("key", "delete"))
+        self.assertEqual(editor.text, "ab")
+        editor.handle(("text", "\U0001F1EF\U0001F1F5"))
+        editor.handle(("key", "backspace"))
+        self.assertEqual((editor.text, editor.cursor), ("ab", 1))
+        self.assertEqual(layout_input("› ", "\u2764\ufe0fx", 3, 20), (["› \u2764\ufe0fx"], 0, 5))
+        editor = LineEditor()
+        editor.handle(("text", "\u0915\u093e"))
+        editor.handle(("key", "left"))
+        self.assertEqual(editor.cursor, 0)
+
 
 class WrappedWriterTests(unittest.TestCase):
     def test_wraps_words_breaks_wide_text_and_strips_controls(self):
@@ -128,6 +149,68 @@ class WrappedWriterTests(unittest.TestCase):
         writer.write("one two three four\nfive")
         writer.finish()
         self.assertEqual("".join(written), "one two\n  three four\n  five\n")
+
+    def test_cjk_punctuation_stays_on_the_correct_row(self):
+        for text, rows in (("你好世界你。好", ["你好世界", "你。好"]),
+                           ("你好世界（你好）", ["你好世界", "（你好）"])):
+            written = []
+            writer = WrappedWriter(written.append, lambda: 10)
+            writer.write(text)
+            writer.finish()
+            self.assertEqual("".join(written).splitlines(), rows)
+
+    @staticmethod
+    def wrap(chunks, width):
+        written = []
+        writer = WrappedWriter(written.append, lambda: width)
+        for chunk in chunks:
+            writer.write(chunk)
+        writer.finish()
+        return "".join(written).splitlines()
+
+    def test_widths_match_kitty(self):
+        # Measured with kitty 0.48's own wcswidth.
+        for text, cells in (
+                ("\u26a0\ufe0f", 2), ("\u2139\ufe0f", 2), ("1\ufe0f\u20e3", 2), ("\U0001F44D\U0001F3FD", 2),
+                ("\U0001F468\u200d\U0001F469\u200d\U0001F467", 2), ("\U0001F600\u200da", 3),
+                ("\u4e2d\u200d\u4e2d", 4), ("\U0001F1EF\U0001F1F5", 2), ("\U0001F1EF\U0001F1F5\U0001F1FA", 4),
+                ("\u261d", 2), ("\U0001FAE0", 2), ("\U0001FAEA", 2), ("e\u0301", 1), ("\u304b\u3099", 2), ("\u0e01\u0e33", 1),
+                ("\u0915\u094d\u0937", 1), ("\u0915\u094d\u0e01", 2), ("\u0b95\u0bcd\u0bb7", 2), ("\u093e", 0),
+                ("सर्वर ने अप्रत्याशित त्रुटि लौटाई", 18),
+                ("เซิร์ฟเวอร์ส่งคืนข้อผิดพลาด", 20)):
+            self.assertEqual(text_width(text), cells, ascii(text))
+
+    def test_printable_keeps_joiners_and_new_emoji_but_not_controls(self):
+        family = "\U0001F468\u200d\U0001F469\u200d\U0001F467"
+        self.assertEqual(printable(f"{family} \U0001FAE0 \U0001FAEA e\u0301\u202e\x1b[2J\U0004E7C0"),
+                         f"{family} \U0001FAE0 \U0001FAEA \u00e9[2J")
+
+    def test_emoji_and_flags_move_whole_to_the_next_row(self):
+        for emoji in ("\u26a0\ufe0f", "\U0001F468\u200d\U0001F469\u200d\U0001F467", "\U0001F1EF\U0001F1F5"):
+            for chunks in (["x" * 11 + emoji + " end"], ["x" * 11 + emoji[0], emoji[1:] + " end"]):
+                self.assertEqual(self.wrap(chunks, 12), ["x" * 11, emoji + " end"], ascii(chunks))
+        for emoji in ("\U0001F468\u200d\U0001F469\u200d\U0001F467", "\U0001F44D\U0001F3FD"):
+            self.assertEqual(self.wrap(["x" * 10 + emoji + " end"], 12), ["x" * 10 + emoji, "end"], ascii(emoji))
+
+    def test_french_punctuation_stays_with_the_word_before(self):
+        text = "Voulez-vous réessayer ? Oui ! Le serveur a dit « erreur » : 50 % des cas ; voilà."
+        for width in range(14, 41):
+            for row in self.wrap([text], width):
+                self.assertNotIn(row[:1], "?!»:;%", (width, row))
+                self.assertNotEqual(row.rstrip()[-1:], "«", (width, row))
+
+    def test_japanese_rows_never_start_with_small_kana_or_the_long_vowel_mark(self):
+        text = "サーバーが予期しないエラーを返しました。ちょっと待ってから、もう一度ジョブを実行してください。"
+        for width in range(8, 41):
+            for row in self.wrap([text], width):
+                self.assertNotIn(row[:1], "ーっょャュョッ。、", (width, row))
+
+    def test_korean_breaks_only_between_words(self):
+        text = "서버가 예기치 않은 오류를 반환했습니다. 설정 파일을 확인하고 다시 시도하세요."
+        words = text.split()
+        for width in range(16, 41):
+            for row in self.wrap([text], width):
+                self.assertTrue(set(row.split()) <= set(words), (width, row))
 
 
 class RedactionTests(unittest.TestCase):
@@ -480,6 +563,67 @@ class AssistantPaneTests(TemporaryStorage):
         self.assertTrue(all(len(row) <= 24 for row in rows), rows)
         question = [row for row in rows if row.startswith("› ") or row.startswith("  ")]
         self.assertEqual(question, ["› why did the deploy", "  fail on station-dev?"])
+
+    def test_resizing_redraws_every_row_at_the_new_width(self):
+        pane = self.make_pane(AGENT_SCREEN)
+        width = [60]
+        answer = "页面比较了三种凭据来源：主机设置、CLI 自己的登录状态，以及账户 Credentials。默认优先级是主机设置。"
+        with patch.object(pane, "_width", side_effect=lambda: width[0]), \
+                patch.object(assistant_pane.threading, "Thread",
+                             side_effect=lambda target, daemon: Mock(start=lambda: None)):
+            pane.note("Assistant for the agent window")
+            pane.show_question("what does this page compare and which source wins by default?")
+            pane.show_answer(answer)
+            pane.run_request(lambda emit: ("", None), lambda answer, streamed: None)
+            pane.events.put((pane.busy, "text", "流式回答的前半部分 streamed so far"))
+            pane.drain_events()
+            width[0] = 20
+            start = len(self.out.getvalue())
+            pane.relayout()
+            self.assertIsNotNone(pane.busy)
+            pane.events.put((pane.busy, "text", "，继续"))
+            streamed = "流式回答的前半部分 streamed so far，继续"
+            pane.events.put((pane.busy, "done", (streamed, None, lambda answer, streamed: None)))
+            pane.drain_events()
+        redraw = self.out.getvalue()[start:]
+        self.assertTrue(redraw.startswith("\x1b[H\x1b[2J\x1b[3J"))
+        plain = redraw[len("\x1b[H\x1b[2J\x1b[3J"):]
+        for code in (assistant_pane.DIM, assistant_pane.NORMAL, assistant_pane.BOLD):
+            plain = plain.replace(code, "")
+        rows = plain.split("\n")
+        self.assertTrue(all(text_width(row) <= 20 for row in rows), rows)
+        self.assertFalse([row for row in rows if row.strip() and row.lstrip()[0] in "，。、：；"], rows)
+        squash = lambda text: re.sub(r"\s", "", text)
+        for shown in ("Assistant for the agent window", "which source wins by default?", answer,
+                      "流式回答的前半部分 streamed so far，继续"):
+            self.assertIn(squash(shown), squash(plain))
+        self.assertEqual(pane.shown[-1], ("answer", streamed))
+
+    def test_a_burst_of_resizes_redraws_once_after_it_settles(self):
+        pane = self.make_pane(AGENT_SCREEN)
+        pane.start = Mock()
+        now = [0.0]
+        handlers = {}
+
+        def fake_select(_read, _write, _error, timeout):
+            # A drag sends SIGWINCH during the first few waits, then stops.
+            now[0] += timeout / 2
+            if now[0] < 0.6:
+                handlers[signal.SIGWINCH](signal.SIGWINCH, None)
+            now[0] += timeout / 2
+            return [], [], []
+
+        with patch.object(assistant_pane.signal, "signal",
+                          side_effect=lambda sig, handler: handlers.__setitem__(sig, handler)), \
+                patch.object(assistant_pane.select, "select", side_effect=fake_select), \
+                patch.object(assistant_pane.time, "monotonic", side_effect=lambda: now[0]), \
+                patch.object(pane, "relayout") as relayout, \
+                patch.object(pane, "target_closed", return_value=True), \
+                patch("termios.tcgetattr", return_value=[0, 0, 0, 0, 0, 0, [0] * 32]), \
+                patch("termios.tcsetattr"):
+            assistant_pane.run(pane, 0)
+        relayout.assert_called_once()
+        self.assertGreaterEqual(now[0], assistant_pane._RELAYOUT_DELAY)
 
     def test_ctrl_c_stops_an_answer_and_escape_closes(self):
         pane = self.make_pane(AGENT_SCREEN)

@@ -24,20 +24,92 @@ _TILDE = {"1": "home", "7": "home", "4": "end", "8": "end", "3": "delete",
 _LETTER = {"A": "up", "B": "down", "C": "right", "D": "left", "H": "home", "F": "end"}
 
 
+# Widths follow kitty's, so the pane's rows fill but never overflow kitty's cells.
+# Kitty's Unicode data is newer than Python 3.8-3.12's, which still calls these narrow.
+_NEWLY_WIDE = ((0x261D, 0x261D), (0x2630, 0x2637), (0x268A, 0x268F), (0x26F9, 0x26F9),
+               (0x270C, 0x270D), (0x4DC0, 0x4DFF), (0x1D300, 0x1D376), (0x1F1E6, 0x1F1FF),
+               (0x1F3CB, 0x1F3CC), (0x1F574, 0x1F575), (0x1F590, 0x1F590))
+_ZWJ, _JOINERS, _VS16 = "\u200d", "\u200c\u200d", "\ufe0f"
+_VIRAMAS = "\u094d\u09cd\u0acd\u0b4d\u0c4d\u0d4d"  # join the next consonant into one cell
+
+
+def _newer_than_python(char: str) -> bool:
+    """An emoji or ideograph that Python's Unicode data does not know yet."""
+    code = ord(char)
+    return (0x1F000 <= code <= 0x1FAFF or 0x20000 <= code <= 0x3FFFD) and unicodedata.category(char) == "Cn"
+
+
 def cell_width(char: str) -> int:
-    if unicodedata.category(char) in ("Mn", "Me", "Cf"):
-        return 0
-    return 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+    """Cells kitty gives a character that starts a cluster."""
+    code = ord(char)
+    if any(low <= code <= high for low, high in _NEWLY_WIDE) or _newer_than_python(char):
+        return 2
+    category = unicodedata.category(char)
+    wide = unicodedata.east_asian_width(char) in ("W", "F")
+    if category in ("Mn", "Me", "Mc", "Cf"):
+        return 2 if wide else 0
+    return 2 if wide else 1
+
+
+def _pictographic(char: str) -> bool:
+    code = ord(char)
+    return 0x1F000 <= code <= 0x1FAFF or (0x2100 <= code <= 0x2BFF and unicodedata.category(char) == "So")
+
+
+def _regional(char: str) -> bool:
+    return 0x1F1E6 <= ord(char) <= 0x1F1FF
+
+
+def _extends(cluster: str, char: str) -> bool:
+    """Whether kitty draws `char` in the cells of the cluster before it."""
+    last, code = cluster[-1], ord(char)
+    if last == "\n":
+        return False
+    if (unicodedata.category(char) in ("Mn", "Me", "Mc") or char in _JOINERS
+            or char in "\u0e33\u0eb3" or 0x1F3FB <= code <= 0x1F3FF):  # Thai/Lao am, skin tones
+        return True
+    if last == _ZWJ and _pictographic(cluster[0]) and _pictographic(char):
+        return True
+    linker = cluster.rstrip(_ZWJ)[-1:]
+    if linker and linker in _VIRAMAS and ord(linker) >> 7 == code >> 7:
+        return unicodedata.category(char) == "Lo"
+    return _regional(char) and len(cluster) == 1 and _regional(last)  # a flag is a pair
+
+
+def clusters(text: str) -> list:
+    """Split text into the clusters kitty draws as one, each with its width in cells."""
+    parts = []
+    for char in text:
+        if parts and _extends(parts[-1], char):
+            parts[-1] += char
+        else:
+            parts.append(char)
+    return [(part, 2 if _VS16 in part[1:] else cell_width(part[0])) for part in parts]
 
 
 def text_width(text: str) -> int:
-    return sum(cell_width(char) for char in text)
+    return sum(cells for _, cells in clusters(text))
+
+
+def _boundaries(text: str) -> list:
+    """Offsets where clusters start, plus the end of the text."""
+    offsets = [0]
+    for part, _ in clusters(text):
+        offsets.append(offsets[-1] + len(part))
+    return offsets
 
 
 def printable(text: str) -> str:
-    """Drop terminal control characters so model or screen text cannot drive the pane."""
+    """Drop terminal control characters so model or screen text cannot drive the pane.
+
+    Zero-width joiners stay, as they build emoji and Indic clusters, and so do emoji newer
+    than Python's Unicode data. NFC composes decomposed letters (macOS file names) into the
+    cells kitty draws them in.
+    """
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ")
-    return "".join(c for c in text if c == "\n" or unicodedata.category(c)[0] != "C")
+    return unicodedata.normalize("NFC", "".join(
+        c for c in text if c == "\n" or c in _JOINERS or unicodedata.category(c)[0] != "C"
+        or _newer_than_python(c)))
 
 
 def _modifiers(field: str) -> str:
@@ -185,14 +257,15 @@ class LineEditor:
         elif value == "ctrl+d" and not self.text:
             return "close"
         elif value == "backspace" and self.cursor:
-            self.text = self.text[:self.cursor - 1] + self.text[self.cursor:]
-            self.cursor -= 1
+            start = self._step(-1)
+            self.text = self.text[:start] + self.text[self.cursor:]
+            self.cursor = start
         elif value in ("delete", "ctrl+d") and self.cursor < len(self.text):
-            self.text = self.text[:self.cursor] + self.text[self.cursor + 1:]
+            self.text = self.text[:self.cursor] + self.text[self._step(1):]
         elif value == "left":
-            self.cursor = max(0, self.cursor - 1)
+            self.cursor = self._step(-1)
         elif value == "right":
-            self.cursor = min(len(self.text), self.cursor + 1)
+            self.cursor = self._step(1)
         elif value in ("home", "ctrl+a"):
             self.cursor = self.text.rfind("\n", 0, self.cursor) + 1
         elif value in ("end", "ctrl+e"):
@@ -246,6 +319,13 @@ class LineEditor:
         self.text = self.text[:self.cursor] + value + self.text[self.cursor:]
         self.cursor += len(value)
 
+    def _step(self, direction: int) -> int:
+        """The cluster boundary before (-1) or after (1) the cursor: an emoji moves as one."""
+        bounds = _boundaries(self.text)
+        if direction < 0:
+            return max((bound for bound in bounds if bound < self.cursor), default=0)
+        return min((bound for bound in bounds if bound > self.cursor), default=len(self.text))
+
     def _vertical(self, step: int) -> None:
         start = self.text.rfind("\n", 0, self.cursor) + 1
         column = self.cursor - start
@@ -258,6 +338,7 @@ class LineEditor:
             self.cursor = min(following + column, len(self.text) if end < 0 else end)
         else:
             self._recall_history(step)
+        self.cursor = max(bound for bound in _boundaries(self.text) if bound <= self.cursor)
 
     def _recall_history(self, step: int) -> None:
         if not self.history:
@@ -283,20 +364,22 @@ def layout_input(prefix: str, text: str, cursor: int, width: int) -> tuple:
     rows = [prefix]
     column = text_width(prefix)
     position = (0, column)
-    for index, char in enumerate(text):
-        if index == cursor:
+    index = 0
+    for part, size in clusters(text):
+        at_cursor = index <= cursor < index + len(part)
+        index += len(part)
+        if at_cursor:
             position = (len(rows) - 1, column)
-        if char == "\n":
+        if part == "\n":
             rows.append(indent)
             column = len(indent)
             continue
-        size = cell_width(char)
         if column + size > width:
             rows.append(indent)
             column = len(indent)
-            if index == cursor:
+            if at_cursor:
                 position = (len(rows) - 1, column)
-        rows[-1] += char
+        rows[-1] += part
         column += size
     if cursor >= len(text):
         position = (len(rows) - 1, column)
@@ -306,9 +389,25 @@ def layout_input(prefix: str, text: str, cursor: int, width: int) -> tuple:
     return rows, position[0], position[1]
 
 
-class WrappedWriter:
-    """Word-wrap streamed text at the pane width; wide (CJK) characters may break anywhere.
+# Rows never start with closing punctuation, Japanese small kana, or the long-vowel mark,
+# and never end with opening punctuation.
+_CLOSING = set("，。、；：！？）》」』】〕〉〙〗〟］｝｠％～〜ー・々〻ゝゞヽヾ゠"
+               "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ")
+_OPENING = set("（《「『【〔〈〘〖〝［｛｟‘“([{«‹")
+# French sets these off with a space, which must not become a row break.
+_NO_BREAK_BEFORE = set("!?:;»›%")
 
+
+def _korean(char: str) -> bool:
+    code = ord(char)
+    return 0xAC00 <= code <= 0xD7A3 or 0x3130 <= code <= 0x318F or 0x1100 <= code <= 0x11FF
+
+
+class WrappedWriter:
+    """Word-wrap streamed text at the pane width.
+
+    Rows break at spaces and between wide (CJK) characters, never inside a cluster kitty
+    draws as one (an emoji sequence, a letter with its marks) or inside a Korean word.
     Continuation rows start with `indent` spaces; the caller writes the first row's prefix.
     """
 
@@ -317,8 +416,10 @@ class WrappedWriter:
         self._width = width
         self._indent = indent
         self.column = indent
-        self._word = ""
-        self._spaces = 0
+        self._word = ""      # text that must stay on one row
+        self._cluster = ""   # the word's last cluster, which later marks may still extend
+        self._spaces = 0     # spaces before the word
+        self._gap = 0        # spaces after it, held until the next character shows if they break
 
     def write(self, text: str) -> None:
         for char in printable(text):
@@ -326,41 +427,62 @@ class WrappedWriter:
                 self._flush_word()
                 self._newline()
             elif char == " ":
-                self._flush_word()
-                self._spaces += 1
-            elif cell_width(char) == 2:
-                self._flush_word()
-                self._word = char
-                self._flush_word()
-            else:
+                if self._word:
+                    self._gap += 1
+                else:
+                    self._spaces += 1
+            elif self._gap:
+                gap, self._gap = self._gap, 0
+                if char in _NO_BREAK_BEFORE or set(self._word) <= _OPENING:
+                    self._word += " " * gap + char
+                    self._cluster = char
+                else:
+                    self._flush_word()
+                    self._spaces = gap
+                    self._word = self._cluster = char
+            elif self._word and _extends(self._cluster, char):
                 self._word += char
+                self._cluster += char
+            elif self._word and not self._may_break(char):
+                self._word += char
+                self._cluster = char
+            else:
+                self._flush_word()
+                self._word = self._cluster = char
 
     def finish(self) -> None:
         self._flush_word()
         if self.column > self._indent:
             self._write("\n")
         self.column = self._indent
-        self._spaces = 0
+        self._spaces = self._gap = 0
+
+    def _may_break(self, char: str) -> bool:
+        """Whether a row may end between the pending word and `char`."""
+        if cell_width(char) < 2 or char in _CLOSING or _korean(char):
+            return False
+        return not set(self._word) <= _OPENING
 
     def _newline(self) -> None:
         self._write("\n" + " " * self._indent)
         self.column = self._indent
-        self._spaces = 0
+        self._spaces = self._gap = 0
 
     def _flush_word(self) -> None:
-        width = max(self._width(), self._indent + 8)
-        size = text_width(self._word)
         if not self._word:
             return
+        width = max(self._width(), self._indent + 8)
+        parts = clusters(self._word)
+        size = sum(cells for _, cells in parts)
         if self.column > self._indent and self.column + self._spaces + size > width:
             self._newline()
         elif self._spaces:
             self._write(" " * self._spaces)
             self.column += self._spaces
         self._spaces = 0
-        for char in self._word:
-            if self.column + cell_width(char) > width:
+        for part, cells in parts:
+            if self.column + cells > width:
                 self._newline()
-            self._write(char)
-            self.column += cell_width(char)
+            self._write(part)
+            self.column += cells
         self._word = ""
