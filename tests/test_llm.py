@@ -65,6 +65,39 @@ class PostStreamTests(unittest.TestCase):
         self.assertIsNone(error)
 
     @patch("kitty_tab_monitor.llm.urllib.request.urlopen")
+    def test_streamed_tool_calls_are_assembled_from_their_pieces(self, urlopen):
+        def chunk(delta):
+            return ("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n").encode()
+
+        urlopen.return_value = FakeResponse([
+            chunk({"content": "Checking."}),
+            chunk({"tool_calls": [{"index": 0, "id": "call_a", "type": "function",
+                                   "function": {"name": "web_search", "arguments": ""}}]}),
+            chunk({"tool_calls": [{"index": 0, "function": {"arguments": '{"query":'}}]}),
+            chunk({"tool_calls": [{"index": 1, "id": "call_b", "function": {"name": "read_page",
+                                                                            "arguments": '{"url":"u"}'}}]}),
+            chunk({"tool_calls": [{"index": 0, "function": {"arguments": '"kitty"}'}}]}),
+            b"data: [DONE]\n",
+        ])
+        config = SimpleNamespace(api_key="test-key", base_url="https://example.test/v1")
+        calls = []
+        self.assertEqual(_post_stream(config, {"model": "m"}, tool_calls=calls), ("Checking.", None))
+        self.assertEqual(calls, [{"id": "call_a", "name": "web_search", "arguments": '{"query":"kitty"}'},
+                                 {"id": "call_b", "name": "read_page", "arguments": '{"url":"u"}'}])
+
+        urlopen.return_value = FakeResponse([chunk({"tool_calls": [
+            {"index": 0, "id": "c", "function": {"name": "web_search", "arguments": "{}"}}]}), b"data: [DONE]\n"])
+        calls = []
+        self.assertEqual(_post_stream(config, {"model": "m"}, tool_calls=calls), ("", None))
+        self.assertEqual([call["name"] for call in calls], ["web_search"])
+
+        urlopen.return_value = FakeResponse([json.dumps({"choices": [{"message": {"content": None, "tool_calls": [
+            {"id": "j", "type": "function", "function": {"name": "show_page", "arguments": "{}"}}]}}]}).encode()])
+        calls = []
+        self.assertEqual(_post_stream(config, {"model": "m"}, tool_calls=calls), ("", None))
+        self.assertEqual(calls, [{"id": "j", "name": "show_page", "arguments": "{}"}])
+
+    @patch("kitty_tab_monitor.llm.urllib.request.urlopen")
     def test_error_object_inside_a_stream_is_reported(self, urlopen):
         urlopen.return_value = FakeResponse([
             b'data: {"error":{"message":"upstream overloaded"}}\n',

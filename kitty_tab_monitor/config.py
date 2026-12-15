@@ -58,6 +58,8 @@ class Config:
     assistant_base_url: str = DEFAULT_BASE_URL
     assistant_model: str = DEFAULT_MODEL
     assistant_pane_percent: int = 40            # share of the split given to the pane
+    assistant_search_url: str = ""              # KTM_SEARCH_URL: a private SearXNG instance
+    atem_bin: str = ""                          # KTM_ATEM_BIN; found on PATH or in fnm otherwise
     assistant_shared: bool = field(default=False, init=False)  # uses the monitor's key and URL
 
     # --- system sleep lease ---
@@ -134,6 +136,8 @@ class Config:
         _resolve_assistant(cfg, env.get("KTM_ASSISTANT_API_KEY", cfg.assistant_api_key),
                            env.get("KTM_ASSISTANT_BASE_URL", data.get("assistant_base_url", "")),
                            env.get("KTM_ASSISTANT_MODEL", data.get("assistant_model", "")))
+        cfg.assistant_search_url = env.get("KTM_SEARCH_URL", cfg.assistant_search_url).strip()
+        cfg.atem_bin = env.get("KTM_ATEM_BIN", cfg.atem_bin).strip()
         cfg.kitty_socket = env.get("KTM_SOCKET", env.get("KITTY_LISTEN_ON", cfg.kitty_socket))
         cfg.kitty_rc_password = env.get("KITTY_RC_PASSWORD", cfg.kitty_rc_password)
         if "KTM_KEEP_AWAKE" in env:

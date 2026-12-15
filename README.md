@@ -89,7 +89,32 @@ In the pane:
 - `/lang <language>` sets the answer language. `/lang auto` restores the default, which follows the language of your latest message.
 - `/clear` forgets the window's conversation. `/help` lists these commands.
 
-When the pane opens in a tab that uses another layout, the tab switches to `splits`. It returns to its previous layout when the pane closes. The pane masks common secret formats, such as API tokens, private keys, and `PASSWORD=` values, before screen text leaves your machine. Conversations stay in `~/.local/share/kitty-tab-monitor/assistant/` for 7 days. Remote output and exit codes are limited to what Kitty and tmux can see.
+### Web search and pages
+
+The assistant can search the web and read public pages when the screen isn't enough, such as for documentation or the known causes of an error. It searches through your own [SearXNG](https://docs.searxng.org/) instance, which needs no API key. Enable JSON output in its `settings.yml`, and turn off its rate limiter for a private instance:
+
+```yaml
+search:
+  formats: [html, json]
+server:
+  limiter: false
+```
+
+Then point the assistant at it in `.env`:
+
+```sh
+KTM_SEARCH_URL=http://your-searxng-host:8888
+```
+
+SearXNG returns titles, links, and short snippets, not whole pages, so the assistant opens the pages it needs. Wikipedia, Wikidata, and OpenStreetMap stay off in SearXNG until you give it a contact address (`general.contact_url`, or `SEARXNG_CONTACT_URL` in its Docker image), which it sends to them with each request. With Wikipedia on, the assistant gets its summary ahead of the other results.
+
+The pane shows each search and page it reads. Queries and page addresses leave your machine, so the assistant uses generic terms such as error text and tool names, and refuses any query that contains a secret. It reads only public addresses, never private or local ones. Keep the SearXNG instance on a private network: it sees every query. To serve it only on a VPN address, such as NetBird's or Tailscale's, let SearXNG bind that address itself (host networking, with `GRANIAN_HOST` in its Docker image) instead of publishing a Docker port on it. Docker won't start a container whose published port names an address that isn't up yet, as at boot before the VPN connects.
+
+Ask for a page or document, and the assistant writes it as Markdown and opens it in your browser through [atem](https://github.com/Agora-Build/Atem)'s file server. Install and configure atem on the machine that runs Kitty. The pane finds it on PATH or in the usual install directories; set `KTM_ATEM_BIN` if it lives elsewhere. atem may also publish the folder on your LAN and through ngrok or a custom domain, each link guarded by an access token, so the pane stops its server when it closes. Your browser may warn about atem's self-signed certificate on `localhost`.
+
+### Layout and storage
+
+When the pane opens in a tab that uses another layout, the tab switches to `splits`. It returns to its previous layout when the pane closes. The pane masks common secret formats, such as API tokens, private keys, and `PASSWORD=` values, before screen text leaves your machine. Conversations and pages stay in `~/.local/share/kitty-tab-monitor/assistant/` for 7 days. Remote output and exit codes are limited to what Kitty and tmux can see.
 
 ## Approval controls
 

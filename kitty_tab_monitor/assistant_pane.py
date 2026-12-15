@@ -14,8 +14,9 @@ import time
 
 from .assistant import (
     KEY_MISSING, Conversation, ReadOnlyKitty, ask_model, build_messages, history_path, is_pane,
-    language_rule, prune_histories, take_inbox,
+    language_rule, pages_path, prune_histories, take_inbox, tool_names,
 )
+from .assistant_tools import PageServer, find_atem
 from .config import Config
 from .earlier import EarlierContent
 from .kitty_rc import KittyRC, iter_windows
@@ -57,6 +58,8 @@ class AssistantPane:
         self.out = out or sys.stdout
         self.earlier_source = earlier or EarlierContent(kitty)
         self.conversation = Conversation.load(history_path(kitty.socket, target))
+        atem = find_atem(cfg.atem_bin)
+        self.pages = PageServer(atem, pages_path(kitty.socket, target)) if atem else None
         self.editor = LineEditor(self.conversation.inputs)
         self.writer = WrappedWriter(self._write, self._width)
         self.events = queue.Queue()
@@ -248,7 +251,7 @@ class AssistantPane:
             return
         rule = language_rule(self.conversation)
 
-        def work(emit):
+        def work(emit, *_):
             try:
                 answer = explain(self.cfg, command, automatic=False, language=rule, on_text=emit)
             except ModelHelpError as error:
@@ -278,7 +281,11 @@ class AssistantPane:
         word, _, rest = stripped.partition(" ")
         if word == "/help":
             self.show_question(stripped)
-            self.note(_HELP)
+            tools = tool_names(self.cfg, self.pages)
+            self.note(_HELP + ("\nWeb search is on: questions can search the web and read pages."
+                               if "web_search" in tools else "")
+                      + ("\nAsk for a page or document to open it in your browser through atem."
+                         if "show_page" in tools else ""))
         elif word == "/lang":
             self.show_question(stripped)
             value = rest.strip()
@@ -333,10 +340,12 @@ class AssistantPane:
             return
         screen = self.screen()
         messages = build_messages(self.conversation, question=question, window=window,
-                                  screen=screen, earlier=self.earlier)
+                                  screen=screen, earlier=self.earlier,
+                                  tools=tool_names(self.cfg, self.pages))
 
-        def work(emit):
-            return ask_model(self.cfg, messages, on_text=emit)
+        def work(emit, notify, stopped):
+            return ask_model(self.cfg, messages, on_text=emit, notify=notify, pages=self.pages,
+                             stopped=stopped)
 
         def done(answer, streamed):
             if answer:
@@ -360,9 +369,12 @@ class AssistantPane:
         def emit(piece):
             self.events.put((generation, "text", piece))
 
+        def notify(text):
+            self.events.put((generation, "tool", text))
+
         def target():
             try:
-                answer, error = work(emit)
+                answer, error = work(emit, notify, lambda: self.busy != generation)
             except Exception as failure:  # noqa: BLE001 - a broken provider must not kill the pane
                 answer, error = None, f"request failed: {type(failure).__name__}"
             self.events.put((generation, "done", (answer, error, done)))
@@ -384,6 +396,9 @@ class AssistantPane:
                 self.partial += value
                 self.writer.write(value)
                 continue
+            if kind == "tool":
+                self.show_tool_step(value)
+                continue
             answer, error, done = value
             if not self.started_output:
                 self._write("\r\x1b[K")
@@ -400,6 +415,20 @@ class AssistantPane:
                 self.note("The model returned an empty answer. Try again.")
             self.busy = None
             done(answer, self.started_output)
+
+    def show_tool_step(self, text: str) -> None:
+        """Show a search or page step between parts of the answer, then wait for more."""
+        if self.started_output:
+            self.writer.finish()
+            self._write("\n")
+            self.shown.append(("answer", self.partial))
+            self.partial = ""
+            self.started_output = False
+        else:
+            self._write("\r\x1b[K")
+        self.note(text)
+        self._write(DIM + "…" + NORMAL)
+        self._flush()
 
     def stop_answer(self) -> None:
         if self.busy is None:
@@ -531,6 +560,8 @@ def run(pane: AssistantPane, fd: int) -> None:
             pane.conversation.save()
         except OSError:
             pass
+        if pane.pages is not None:
+            pane.pages.stop()   # it may be published beyond this machine
         try:
             pane.hide_input()
             pane._write(LEAVE_MODES)

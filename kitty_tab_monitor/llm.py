@@ -91,12 +91,32 @@ def _headers(cfg) -> dict:
     }
 
 
-def _post_stream(cfg, body: dict, on_text=None, timeout: float = _REQUEST_TIMEOUT_SECONDS):
+def _merge_tool_calls(calls: dict, pieces) -> None:
+    """Merge streamed tool-call deltas (or whole calls) into {index: {id, name, arguments}}."""
+    for position, piece in enumerate(pieces or []):
+        if not isinstance(piece, dict):
+            continue
+        call = calls.setdefault(piece.get("index", position), {"id": "", "name": "", "arguments": ""})
+        function = piece.get("function") or {}
+        call["id"] = call["id"] or piece.get("id") or ""
+        call["name"] = call["name"] or function.get("name") or ""
+        call["arguments"] += function.get("arguments") or ""
+
+
+def _post_stream(cfg, body: dict, on_text=None, timeout: float = _REQUEST_TIMEOUT_SECONDS,
+                 tool_calls: list | None = None):
     """POST a chat request; accept SSE and ordinary JSON gateway responses.
 
     `on_text` receives each streamed piece as it arrives. Non-SSE responses are
-    returned whole and never passed to it.
+    returned whole and never passed to it. A `tool_calls` list receives the calls
+    the model asked for, each as {id, name, arguments}.
     """
+    calls: dict = {}
+
+    def finish_calls():
+        if tool_calls is not None:
+            tool_calls.extend(calls[index] for index in sorted(calls))
+
     deadline = time.monotonic() + timeout
     req = urllib.request.Request(
         cfg.base_url.rstrip("/") + "/chat/completions",
@@ -130,6 +150,7 @@ def _post_stream(cfg, body: dict, on_text=None, timeout: float = _REQUEST_TIMEOU
                         detail = detail.get("message") or detail.get("type") or "error"
                     return None, f"stream error: {str(detail)[:200]}"
                 choice = (obj.get("choices") or [{}])[0]
+                _merge_tool_calls(calls, (choice.get("delta") or choice.get("message") or {}).get("tool_calls"))
                 piece = (choice.get("delta") or {}).get("content")
                 if piece is None:                  # non-streaming-shaped chunk
                     piece = (choice.get("message") or {}).get("content")
@@ -138,7 +159,8 @@ def _post_stream(cfg, body: dict, on_text=None, timeout: float = _REQUEST_TIMEOU
                     if on_text is not None:
                         on_text(piece)
             text = "".join(parts)
-            if text:
+            if text or calls:
+                finish_calls()
                 return text, None
 
             # Some OpenAI-compatible gateways ignore stream=true and return one
@@ -152,11 +174,13 @@ def _post_stream(cfg, body: dict, on_text=None, timeout: float = _REQUEST_TIMEOU
                 choices = obj.get("choices") if isinstance(obj, dict) else None
                 if choices:
                     choice = choices[0] or {}
+                    _merge_tool_calls(calls, (choice.get("message") or {}).get("tool_calls"))
+                    finish_calls()
                     content = (choice.get("message") or {}).get("content")
                     if content is None:
                         content = (choice.get("delta") or {}).get("content")
-                    if isinstance(content, str):
-                        return content, None
+                    if isinstance(content, str) or calls:
+                        return content or "", None
                 # A few local gateways return the decision object directly.
                 if isinstance(obj, dict) and "action" in obj:
                     return json.dumps(obj), None
