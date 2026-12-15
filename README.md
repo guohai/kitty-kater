@@ -7,7 +7,7 @@ Automate safe coding-agent approvals across Kitty tabs, upload clipboard files a
 You need Kitty, Python 3.8+, git, and an OpenAI-compatible endpoint with an API key for model-backed features. On macOS, git and Python come with Apple's command line tools (`xcode-select --install`).
 
 ```sh
-curl -fsSL https://kater.sh/kitty | sh
+curl -fsSL https://kater.sh/kitty/install.sh | sh
 ```
 
 The installer puts the code in `~/.kitty-kater` and a `kitty-kater` command in `~/.local/bin`. It never edits your files. Instead it prints what is left to set up, such as:

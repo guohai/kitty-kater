@@ -118,7 +118,7 @@ class SetupReportTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("git"), "git is required")
 class InstallerTests(unittest.TestCase):
-    """Pipes install.sh into sh, as `curl -fsSL https://kater.sh/kitty | sh` does."""
+    """Pipes install.sh into sh, as `curl -fsSL https://kater.sh/kitty/install.sh | sh` does."""
 
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())

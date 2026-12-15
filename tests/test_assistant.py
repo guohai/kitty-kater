@@ -830,7 +830,13 @@ class ShutdownTests(TemporaryStorage):
             real_save()
 
         pane.conversation.save = save_as_kitty_hangs_up
-        os.close(master)  # the window closed: the next read fails
+        real_start = pane.start
+
+        def start_then_close_the_window():
+            real_start()
+            os.close(master)  # the next read fails; Linux refuses tcgetattr once the master is gone
+
+        pane.start = start_then_close_the_window
         try:
             assistant_pane.run(pane, slave)
         except OSError:
@@ -909,12 +915,15 @@ class EarlierContentTests(unittest.TestCase):
                 'case "$1" in\n'
                 "  list-panes) echo '%3 1 @1' ;;\n"
                 '  capture-pane) case "$*" in *" -S "*) printf "earlier 1\\nearlier 2\\n" ;;\n'
-                f'    *) cat {shlex.quote(str(screen_file))} ;; esac ;;\n'
+                f'    *) /bin/cat {shlex.quote(str(screen_file))} ;; esac ;;\n'
                 "esac\n")
             tmux.chmod(0o755)
             screen = "\n".join(TMUX_SCREEN_ROWS) + '\n[astation] 0:claude*   "agent" 06:20 12-Dec-26\n'
             window = {"window_id": 20, "foreground_processes": [{"cmdline": ["tmux", "new", "-s", "astation"]}]}
-            with patch.dict(os.environ, {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}), \
+            minimal = Path(directory) / "path"  # kitty's minimal PATH has sh but no tmux, unlike Linux's /usr/bin
+            minimal.mkdir()
+            (minimal / "sh").symlink_to("/bin/sh")
+            with patch.dict(os.environ, {"PATH": str(minimal)}), \
                     patch("kitty_kater.earlier._TOOL_DIRS", (directory,)):
                 text, source = EarlierContent(self.kitty(screen)).fetch(window, screen, 200)
         self.assertEqual((text, source), ("earlier 1\nearlier 2", "local tmux"))

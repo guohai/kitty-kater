@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+# Only one release workflow runs at a time, so two tags pushed close together
+# cannot leave R2's `latest` pointing at the older one.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the version
+        run: |
+          VERSION=$(python3 -c 'import kitty_kater; print(kitty_kater.__version__)')
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match kitty_kater.__version__ ${VERSION}"
+            exit 1
+          fi
+
+      - name: Run tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Check scripts and config
+        run: |
+          python3 -m compileall -q kitty_kater tests
+          python3 -m json.tool config.json > /dev/null
+          bash -n install.sh run.sh
+          if command -v dash > /dev/null; then dash -n install.sh; fi
+
+  release:
+    name: Create GitHub Release
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package source
+        run: |
+          ARCHIVE="kitty-kater-${GITHUB_REF_NAME}.tar.gz"
+          mkdir dist
+          git archive --format=tar.gz --prefix="kitty-kater-${GITHUB_REF_NAME}/" -o "dist/${ARCHIVE}" HEAD
+          (cd dist && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/kitty-kater-*
+
+  r2-mirror:
+    name: Mirror to Cloudflare R2
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Upload the release and install script to R2
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          npm i -g wrangler@4
+          VERSION="${GITHUB_REF_NAME}"
+          # kater.sh is the bucket's custom domain; each tool keeps its own key prefix (kitty/…).
+          BUCKET="kater-sh-releases"
+
+          for f in dist/kitty-kater-*; do
+            KEY="kitty/releases/${VERSION}/$(basename "$f")"
+            echo "Uploading $KEY"
+            wrangler r2 object put "$BUCKET/$KEY" --file="$f" --remote
+          done
+
+          # The 'latest' version marker (plain text, no 'v' prefix)
+          printf '%s' "${VERSION#v}" | wrangler r2 object put "$BUCKET/kitty/releases/latest" \
+            --pipe --content-type text/plain --remote
+
+          # Served as https://kater.sh/kitty/install.sh
+          wrangler r2 object put "$BUCKET/kitty/install.sh" \
+            --file=install.sh --content-type text/plain --remote
+
+      - name: Install from kater.sh
+        run: |
+          curl -fsSL https://kater.sh/kitty/install.sh | cmp - install.sh
+          export HOME="$(mktemp -d)"
+          curl -fsSL https://kater.sh/kitty/install.sh | sh
+          test "$(git -C "$HOME/.kitty-kater" describe --tags --exact-match)" = "${GITHUB_REF_NAME}"

@@ -189,7 +189,7 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
 
 ## Installer
 
-- `install.sh` is served at `https://kater.sh/kitty` and piped into `sh`. Keep it POSIX `sh` (it
+- `install.sh` is served at `https://kater.sh/kitty/install.sh` and piped into `sh`. Keep it POSIX `sh` (it
   must run under dash), keep its body in `main` called on the last line so `sh` reads it all before
   running, and give child commands `</dev/null` so none reads the rest of the script.
 - Never edit kitty.conf, `.env`, or shell profiles. `setup_check.py` prints what is missing after
@@ -206,6 +206,18 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
   Move `~/.local/share/kitty-tab-monitor` to `~/.local/share/kitty-kater` once.
 - Report a running monitor as needing a restart only when its working folder is the install
   folder; `run.sh` starts it there.
+
+## Releases
+
+- Bump `__version__` and `__build_date__` in `kitty_kater/__init__.py`, then push a matching `vX.Y.Z`
+  tag. `.github/workflows/release.yml` runs the tests on Linux and macOS, creates the GitHub release
+  with generated notes and a source tarball, and mirrors it to the R2 bucket `kater-sh-releases`, whose
+  custom domain is kater.sh: `kitty/releases/<tag>/`, `kitty/releases/latest` (version without `v`),
+  and `kitty/install.sh`. It then installs from kater.sh on a clean runner and checks the tag.
+- kater.sh serves the installer from the latest release, not from `main`. An installer change goes
+  live only with a release.
+- The R2 upload uses repository secrets `CF_ACCOUNT_ID` and `CF_API_TOKEN` (R2 write access to that
+  bucket), as Agora-Build/Atem's release workflow does.
 
 ## Verification
 

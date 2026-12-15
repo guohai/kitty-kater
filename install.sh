@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install or upgrade kitty-kater:
 #
-#     curl -fsSL https://kater.sh/kitty | sh
+#     curl -fsSL https://kater.sh/kitty/install.sh | sh
 #
 # Run it again to upgrade. It never edits kitty.conf or .env: it prints what is left to set up.
 #
