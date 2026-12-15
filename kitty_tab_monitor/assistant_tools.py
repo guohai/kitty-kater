@@ -45,8 +45,8 @@ _DEFINITIONS = {
                        "required": ["url"]},
     },
     "show_page": {
-        "description": "Write a Markdown or HTML page and open it in the user's browser. Markdown "
-                       "is rendered. Writing the same name again replaces that page.",
+        "description": "Save a Markdown or HTML page for the user, opened in their browser when "
+                       "possible. Writing the same name again replaces that page.",
         "parameters": {"type": "object", "properties": {
             "name": {"type": "string", "description": "Short file name ending in .md or .html"},
             "content": {"type": "string"},
@@ -207,32 +207,44 @@ def page_name(name: str) -> str:
     return stem + (suffix.lower() if suffix.lower() in _PAGE_SUFFIXES else ".md")
 
 
-class PageServer:
-    """One `atem serv files` server per pane for the pages the model writes.
+ATEM_INSTALL = "npm install -g @agora-build/atem"
 
-    atem may also publish the folder on the LAN and through ngrok, guarded by the URL's
-    access token, so the pane stops the server when it closes.
+
+def home_relative(path: Path) -> str:
+    try:
+        return "~/" + str(path.relative_to(Path.home()))
+    except ValueError:
+        return str(path)
+
+
+class PageServer:
+    """Saves the pages the model writes; with atem, serves them to the browser.
+
+    One `atem serv files` server per pane. atem may also publish the folder on the LAN and
+    through ngrok, guarded by the URL's access token, so the pane stops the server when it closes.
     """
 
     def __init__(self, atem: str, directory: Path, open_url=webbrowser.open):
-        self.atem = atem
+        self.atem = atem       # empty when atem is not installed: pages are saved, not opened
         self.directory = directory
         self.open_url = open_url
         self.server_id = ""
         self.local = ""        # the Local URL atem printed, with its access token
+        self.install_hint_shown = False
 
-    def show(self, name: str, content: str) -> str:
-        name = page_name(name)
+    def save(self, name: str, content: str) -> Path:
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        path = self.directory / name
+        path = self.directory / page_name(name)
         path.write_text(content, encoding="utf-8")
         os.chmod(path, 0o600)
+        return path
+
+    def open(self, path: Path) -> None:
         if not self._running():
             self._start()
         parts = urllib.parse.urlsplit(self.local)
         self.open_url(urllib.parse.urlunsplit(
-            (parts.scheme, parts.netloc, "/" + urllib.parse.quote(name), parts.query, "")))
-        return name
+            (parts.scheme, parts.netloc, "/" + urllib.parse.quote(path.name), parts.query, "")))
 
     def stop(self) -> None:
         if self.server_id:

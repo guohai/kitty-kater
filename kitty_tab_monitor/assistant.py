@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 
-from .assistant_tools import definitions, failure, read_page, search
+from .assistant_tools import ATEM_INSTALL, definitions, failure, home_relative, read_page, search
 from .detector import _TMUX_STATUS_LINE
 from .kitty_rc import iter_windows
 from .llm import _post_stream
@@ -330,9 +330,9 @@ _SEARCH_RULE = (
     "own line.\n"
 )
 _PAGE_RULE = (
-    "When the user asks for a page, file, or document, write it with show_page, which opens it "
-    "in their browser; Markdown is rendered there, so headings, tables, and code blocks are fine "
-    "in it. Then reply in one short line saying what the page holds.\n"
+    "When the user asks for a page, file, or document, write it with show_page instead of in "
+    "your answer; headings, tables, and code blocks are fine in it. Then reply in one short line "
+    "saying what the page holds, without repeating what the tool result says the pane showed.\n"
 )
 
 
@@ -439,12 +439,25 @@ def run_tool(cfg, call: dict, *, notify=None, pages=None) -> str:
         if not content.strip():
             return "Error: the page is empty."
         try:
-            shown = pages.show(str(arguments.get("name") or ""), content)
+            path = pages.save(str(arguments.get("name") or ""), content)
+        except OSError as error:
+            notify(f"Could not save the page: {failure(error)}")
+            return f"Could not save the page: {failure(error)}"
+        # The pane shows where the page is; the model never needs the user's home path.
+        if not pages.atem:
+            notify(f"Saved the page to {home_relative(path)}")
+            if not pages.install_hint_shown:
+                pages.install_hint_shown = True
+                notify(f"Install atem to open pages in your browser: {ATEM_INSTALL}")
+            return (f"Saved {path.name}. It was not opened in the browser because atem is not "
+                    "installed; the pane showed the user where the page is and how to install atem.")
+        try:
+            pages.open(path)
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-            notify(f"Could not open the page: {failure(error)}")
-            return f"Could not open the page: {failure(error)}"
-        notify(f"Opened {shown} in the browser")
-        return f"Opened {shown} in the user's browser."
+            notify(f"Could not open the page: {failure(error)}. It is saved at {home_relative(path)}")
+            return f"Saved {path.name}, but could not open it: {failure(error)}"
+        notify(f"Opened {path.name} in the browser")
+        return f"Opened {path.name} in the user's browser."
     return f"Error: {name} is not available."
 
 

@@ -16,7 +16,7 @@ from .assistant import (
     KEY_MISSING, Conversation, ReadOnlyKitty, ask_model, build_messages, history_path, is_pane,
     language_rule, pages_path, prune_histories, take_inbox, tool_names,
 )
-from .assistant_tools import PageServer, find_atem
+from .assistant_tools import ATEM_INSTALL, PageServer, find_atem
 from .config import Config
 from .earlier import EarlierContent
 from .kitty_rc import KittyRC, iter_windows
@@ -58,8 +58,7 @@ class AssistantPane:
         self.out = out or sys.stdout
         self.earlier_source = earlier or EarlierContent(kitty)
         self.conversation = Conversation.load(history_path(kitty.socket, target))
-        atem = find_atem(cfg.atem_bin)
-        self.pages = PageServer(atem, pages_path(kitty.socket, target)) if atem else None
+        self.pages = PageServer(find_atem(cfg.atem_bin), pages_path(kitty.socket, target))
         self.editor = LineEditor(self.conversation.inputs)
         self.writer = WrappedWriter(self._write, self._width)
         self.events = queue.Queue()
@@ -285,7 +284,9 @@ class AssistantPane:
             self.note(_HELP + ("\nWeb search is on: questions can search the web and read pages."
                                if "web_search" in tools else "")
                       + ("\nAsk for a page or document to open it in your browser through atem."
-                         if "show_page" in tools else ""))
+                         if self.pages.atem else
+                         "\nAsk for a page or document to save it as a file. Install atem to open "
+                         f"pages in your browser: {ATEM_INSTALL}"))
         elif word == "/lang":
             self.show_question(stripped)
             value = rest.strip()
@@ -560,8 +561,7 @@ def run(pane: AssistantPane, fd: int) -> None:
             pane.conversation.save()
         except OSError:
             pass
-        if pane.pages is not None:
-            pane.pages.stop()   # it may be published beyond this machine
+        pane.pages.stop()   # it may be published beyond this machine
         try:
             pane.hide_input()
             pane._write(LEAVE_MODES)

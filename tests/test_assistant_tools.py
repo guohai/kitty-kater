@@ -156,8 +156,8 @@ class PageServerTests(unittest.TestCase):
         pages_dir = Path(tempfile.mkdtemp()) / "pages" / "monitor-7"
         self.addCleanup(lambda: __import__("shutil").rmtree(pages_dir.parent.parent, ignore_errors=True))
         pages = PageServer(str(atem.path), pages_dir, open_url=opened.append)
-        self.assertEqual(pages.show("Build Report.md", "# Report"), "Build-Report.md")
-        self.assertEqual(pages.show("notes.html", "<p>x</p>"), "notes.html")
+        for name, content in (("Build Report.md", "# Report"), ("notes.html", "<p>x</p>")):
+            pages.open(pages.save(name, content))
         self.assertEqual(opened, ["https://localhost:5555/Build-Report.md?t=TOKEN",
                                   "https://localhost:5555/notes.html?t=TOKEN"])
         self.assertEqual((pages_dir / "Build-Report.md").read_text(), "# Report")
@@ -166,7 +166,7 @@ class PageServerTests(unittest.TestCase):
         pages.stop()
         start = f"serv files {pages_dir} --background --no-browser"
         self.assertEqual(atem.calls(), [start, "serv list", "serv kill files-5555"])
-        pages.show("again.md", "x")   # a page after the stop starts a new server
+        pages.open(pages.save("again.md", "x"))   # a page after the stop starts a new server
         self.assertEqual(atem.calls()[3:], [start])
 
     def test_page_names_stay_inside_the_folder(self):
@@ -294,21 +294,56 @@ class ToolLoopTests(unittest.TestCase):
         self.assertEqual(notes, ["Searching the web: q", "Search failed: connection refused",
                                  "Reading http://10.0.0.1/"])
 
-    def test_show_page_writes_redacted_content_and_reports_it(self):
-        class Pages:
-            def __init__(self):
-                self.shown = []
+    def page_server(self, atem=""):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(home, ignore_errors=True))
+        fake_home = patch.dict(os.environ, {"HOME": str(home)})
+        fake_home.start()
+        self.addCleanup(fake_home.stop)
+        opened = []
+        return PageServer(atem, home / "pages", open_url=opened.append), opened
 
-            def show(self, name, content):
-                self.shown.append((name, content))
-                return "report.md"
-
-        pages, notes = Pages(), []
-        result = run_tool(self.cfg, tool_call("show_page", {"name": "report", "content": "key sk-abcdefghijklmnop1234"}),
+    def show(self, pages, name, content="# x"):
+        notes = []
+        result = run_tool(self.cfg, tool_call("show_page", {"name": name, "content": content}),
                           notify=notes.append, pages=pages)
+        return result, notes
+
+    def test_show_page_opens_redacted_content_through_atem(self):
+        pages, opened = self.page_server(str(FakeAtem(self).path))
+        result, notes = self.show(pages, "report", "key sk-abcdefghijklmnop1234")
         self.assertEqual(result, "Opened report.md in the user's browser.")
-        self.assertNotIn("sk-abcdefghijklmnop1234", pages.shown[0][1])
         self.assertEqual(notes, ["Opened report.md in the browser"])
+        self.assertEqual(opened, ["https://localhost:5555/report.md?t=TOKEN"])
+        self.assertNotIn("sk-abcdefghijklmnop1234", (pages.directory / "report.md").read_text())
+
+    def test_without_atem_the_pane_shows_where_the_page_is_and_how_to_open_pages(self):
+        pages, opened = self.page_server()
+        first, first_notes = self.show(pages, "one")
+        _, second_notes = self.show(pages, "two")
+        self.assertEqual(first_notes, ["Saved the page to ~/pages/one.md",
+                                       "Install atem to open pages in your browser: npm install -g @agora-build/atem"])
+        self.assertEqual(second_notes, ["Saved the page to ~/pages/two.md"])   # the install line shows once
+        self.assertTrue(first.startswith("Saved one.md. It was not opened in the browser"))
+        self.assertNotIn("~/", first)   # the model never gets the user's paths
+        self.assertEqual((pages.directory / "two.md").read_text(), "# x")
+        self.assertEqual(opened, [])
+
+    def test_a_failing_atem_still_saves_the_page_and_says_where(self):
+        broken = FakeAtem(self)
+        broken.path.write_text("#!/bin/sh\necho 'not configured' >&2\nexit 1\n")
+        pages, opened = self.page_server(str(broken.path))
+        result, notes = self.show(pages, "one")
+        self.assertEqual(result, "Saved one.md, but could not open it: not configured")
+        self.assertEqual(notes, ["Could not open the page: not configured. It is saved at ~/pages/one.md"])
+        self.assertTrue((pages.directory / "one.md").exists())
+
+    def test_a_page_that_cannot_be_saved_says_so(self):
+        pages, _ = self.page_server()
+        pages.directory.write_text("a file where the folder should be")
+        result, notes = self.show(pages, "one")
+        self.assertTrue(result.startswith("Could not save the page: "), result)
+        self.assertEqual(notes, [result])
 
 
 if __name__ == "__main__":

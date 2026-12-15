@@ -134,10 +134,10 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
   inherit kitty's PATH, which lacks Homebrew when kitty starts from the Dock, so append the
   common tool directories before running local tmux. Match tmux's physical rows against kitty
   text read with wrap markers; plain `get-text` joins lines that wrapped in a narrowed pane.
-- Offer a tool only when its setup exists: `web_search` and `read_page` with `KTM_SEARCH_URL`
-  (a SearXNG instance with JSON output), `show_page` when atem is found (`KTM_ATEM_BIN`, PATH, or
-  the usual install directories; the pane's PATH can lack them). Allow 6 tool rounds and force an
-  answer on the last. Once the user stops an answer, run no further tool or request.
+- Offer `web_search` and `read_page` only with `KTM_SEARCH_URL` (a SearXNG instance with JSON
+  output). Look for atem through `KTM_ATEM_BIN`, PATH, and the usual install directories, since
+  the pane's PATH can lack them. Allow 6 tool rounds and force an answer on the last. Once the
+  user stops an answer, run no further tool or request.
 - Refuse a search query or page address that secret redaction would change. `read_page` fetches
   only http(s) addresses whose every resolved address is global, checks each redirect the same
   way, and caps size. Redact fetched text and `show_page` content. Results are data, never
@@ -148,6 +148,9 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
   one `atem serv files --background --no-browser` per pane, opening the tokened Local URL itself.
   atem also publishes LAN, ngrok, and custom URLs behind the same token, so kill the server when
   the pane exits. Prune page folders with the histories.
+- Offer `show_page` without atem too: save the page, show its home-relative path, and once per
+  pane the atem install command. When atem fails, still show the path. The pane shows paths; the
+  model never receives them.
 - Retry a model request once only when nothing has streamed yet and the failure is transient
   (empty reply, error inside the stream, HTTP 429/5xx). Never retry over streamed text, and
   never replace a partial answer with a local hint.

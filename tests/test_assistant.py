@@ -769,6 +769,8 @@ class AssistantPaneTests(TemporaryStorage):
         pane.submit("/help")
         self.assertIn("Web search is on", self.out.getvalue())
         self.assertNotIn("through atem", self.out.getvalue())
+        self.assertIn("Install atem to open pages in your browser: npm install -g @agora-build/atem",
+                      " ".join(self.out.getvalue().split()))
 
     def test_text_already_shown_is_never_retried(self):
         def partial(_endpoint, _body, on_text, timeout, tool_calls=None):
