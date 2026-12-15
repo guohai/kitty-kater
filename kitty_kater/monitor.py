@@ -28,7 +28,7 @@ from .detector import (
     looks_like_transient_agent_model_failure,
     signature,
 )
-from .kitty_rc import KittyRC, iter_windows
+from .kitty_rc import KittyRC, is_own_window, iter_windows
 from .keep_awake import (
     KeepAwakeLease,
     has_running_task,
@@ -748,7 +748,7 @@ class Monitor:
         seen_windows = set()
         for w in iter_windows(self.rc.ls()):
             wid = w["window_id"]
-            if wid is None or wid == self.self_window_id:
+            if wid is None or wid == self.self_window_id or is_own_window(w):
                 continue
             title = f"{w['tab_title']} {w['window_title']}".strip()
             if not self._title_ok(title):

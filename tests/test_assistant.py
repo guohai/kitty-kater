@@ -12,16 +12,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from kitty_tab_monitor import assistant_pane
-from kitty_tab_monitor.assistant import (
+from kitty_kater import assistant_pane
+from kitty_kater.assistant import (
     KEY_MISSING, Conversation, ReadOnlyKitty, build_messages, history_path,
     open_assistant, pages_path, post_to_inbox, prune_histories, redact_secrets, split_interface, take_inbox,
 )
-from kitty_tab_monitor.assistant_pane import AssistantPane, _restore_layout
-from kitty_tab_monitor.config import Config
-from kitty_tab_monitor.earlier import EarlierContent, match_score, remote_host
-from kitty_tab_monitor.kitty_rc import KittyRC
-from kitty_tab_monitor.pane_terminal import (
+from kitty_kater.assistant_pane import AssistantPane, _restore_layout
+from kitty_kater.config import Config
+from kitty_kater.earlier import EarlierContent, match_score, remote_host
+from kitty_kater.kitty_rc import KittyRC
+from kitty_kater.pane_terminal import (
     KeyDecoder, LineEditor, WrappedWriter, layout_input, printable, text_width,
 )
 
@@ -46,8 +46,8 @@ class TemporaryStorage(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         lock = Path(self.directory.name) / "monitor-test.lock"
-        for target in ("kitty_tab_monitor.assistant.monitor_lock_path",
-                       "kitty_tab_monitor.shell_help.monitor_lock_path"):
+        for target in ("kitty_kater.assistant.monitor_lock_path",
+                       "kitty_kater.shell_help.monitor_lock_path"):
             patcher = patch(target, return_value=lock)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -415,14 +415,14 @@ class OpenAssistantTests(unittest.TestCase):
         command = args[1]
         self.assertEqual(command[command.index("--restore-layout") + 1], "fat")
         self.assertEqual(command[command.index("--target") + 1], "7")
-        self.assertEqual(options["title"], "tab-monitor assistant")
+        self.assertEqual(options["title"], "kitty-kater assistant")
         self.assertEqual(options["user_vars"], {"ktm_assistant_target": 7})
         self.assertFalse(options["take_focus"])
         self.rc.send_text.assert_not_called()
         self.rc.send_key.assert_not_called()
 
     def test_existing_pane_is_reused_and_focused_only_on_request(self):
-        pane = {"id": 9, "title": "tab-monitor assistant", "user_vars": {"ktm_assistant_target": "7"}}
+        pane = {"id": 9, "title": "kitty-kater assistant", "user_vars": {"ktm_assistant_target": "7"}}
         self.rc.ls.return_value = kitty_listing("splits", [pane])
         self.assertTrue(open_assistant(self.rc, self.cfg, 7, take_focus=False))
         self.rc.focus_window.assert_not_called()
@@ -453,7 +453,7 @@ class OpenAssistantTests(unittest.TestCase):
 
 
 class RestoreLayoutTests(unittest.TestCase):
-    @patch("kitty_tab_monitor.assistant_pane.subprocess.Popen")
+    @patch("kitty_kater.assistant_pane.subprocess.Popen")
     def test_restores_after_close_only_when_no_other_pane_needs_the_split(self, popen):
         rc = Mock(spec=KittyRC)
         rc.password = ""
@@ -504,7 +504,7 @@ class AssistantPaneTests(TemporaryStorage):
         super().setUp()
         self.cfg = Config(assistant_api_key="synthetic")
         self.out = io.StringIO()
-        no_pause = patch("kitty_tab_monitor.assistant.RETRY_PAUSE_SECONDS", 0)
+        no_pause = patch("kitty_kater.assistant.RETRY_PAUSE_SECONDS", 0)
         no_pause.start()
         self.addCleanup(no_pause.stop)
         no_atem = patch.object(assistant_pane, "find_atem", return_value="")
@@ -703,7 +703,7 @@ class AssistantPaneTests(TemporaryStorage):
 
     def test_a_passing_gateway_failure_is_retried_once_then_reported(self):
         empty_twice = [("", None), ("", None)]
-        with patch("kitty_tab_monitor.assistant._post_stream", side_effect=empty_twice) as post:
+        with patch("kitty_kater.assistant._post_stream", side_effect=empty_twice) as post:
             pane = self.make_pane(AGENT_SCREEN)
             pane.submit("what failed?")
             self.finish(pane)
@@ -719,21 +719,21 @@ class AssistantPaneTests(TemporaryStorage):
                 on_text(text)
             return text, error
 
-        with patch("kitty_tab_monitor.assistant._post_stream", side_effect=empty_then_streamed) as post:
+        with patch("kitty_kater.assistant._post_stream", side_effect=empty_then_streamed) as post:
             pane.submit("what failed?")
             self.finish(pane)
         self.assertEqual(post.call_count, 2)
         kinds = [m["kind"] for m in Conversation.load(history_path(SOCKET, 7)).messages]
         self.assertEqual(kinds, ["question", "answer"])
 
-        with patch("kitty_tab_monitor.assistant._post_stream",
+        with patch("kitty_kater.assistant._post_stream",
                    side_effect=[(None, "HTTP 401: bad key"), ("unused", None)]) as post:
             pane.submit("what failed?")
             self.finish(pane)
         post.assert_called_once()
         self.assertIn("The assistant key was rejected. Check KTM_ASSISTANT_API_KEY", self.out.getvalue())
         self.cfg.assistant_shared = True
-        with patch("kitty_tab_monitor.assistant._post_stream", return_value=(None, "HTTP 401: bad key")):
+        with patch("kitty_kater.assistant._post_stream", return_value=(None, "HTTP 401: bad key")):
             pane.submit("what failed?")
             self.finish(pane)
         self.assertIn("The assistant key was rejected. Check KTM_API_KEY in .env.", self.out.getvalue())
@@ -749,8 +749,8 @@ class AssistantPaneTests(TemporaryStorage):
             tool_calls.extend(calls)
             return text, None
 
-        with patch("kitty_tab_monitor.assistant._post_stream", side_effect=model), \
-                patch("kitty_tab_monitor.assistant.search", return_value="1. Result"):
+        with patch("kitty_kater.assistant._post_stream", side_effect=model), \
+                patch("kitty_kater.assistant.search", return_value="1. Result"):
             pane = self.make_pane(AGENT_SCREEN)
             pane.submit("why does it wrap?")
             self.finish(pane)
@@ -777,7 +777,7 @@ class AssistantPaneTests(TemporaryStorage):
             on_text("Half an answer")
             return None, "request failed: connection reset"
 
-        with patch("kitty_tab_monitor.assistant._post_stream", side_effect=partial) as post:
+        with patch("kitty_kater.assistant._post_stream", side_effect=partial) as post:
             pane = self.make_pane(AGENT_SCREEN)
             pane.submit("what failed?")
             self.finish(pane)
@@ -915,7 +915,7 @@ class EarlierContentTests(unittest.TestCase):
             screen = "\n".join(TMUX_SCREEN_ROWS) + '\n[astation] 0:claude*   "agent" 06:20 12-Dec-26\n'
             window = {"window_id": 20, "foreground_processes": [{"cmdline": ["tmux", "new", "-s", "astation"]}]}
             with patch.dict(os.environ, {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}), \
-                    patch("kitty_tab_monitor.earlier._TOOL_DIRS", (directory,)):
+                    patch("kitty_kater.earlier._TOOL_DIRS", (directory,)):
                 text, source = EarlierContent(self.kitty(screen)).fetch(window, screen, 200)
         self.assertEqual((text, source), ("earlier 1\nearlier 2", "local tmux"))
 

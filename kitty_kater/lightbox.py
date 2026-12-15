@@ -61,9 +61,11 @@ def show_preview(rc, window_id: int, files: list, paths: list, temporary: Path) 
             entries.append({"source": str(source.absolute()), "path": path, "type": kind, "size": size})
         manifest = directory / "preview.json"
         manifest.write_text(json.dumps(entries), encoding="utf-8")
+        from .kitty_rc import LIGHTBOX_VAR   # this file also runs as a plain script
+
         launched = rc.launch_focused_overlay(
             window_id, [sys.executable, str(Path(__file__).resolve()), rc.kitty, str(manifest)],
-            title="tab-monitor lightbox",
+            title="kitty-kater lightbox", user_vars={LIGHTBOX_VAR: "1"},
         )
         return launched
     finally:

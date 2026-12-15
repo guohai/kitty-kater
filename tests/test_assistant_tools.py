@@ -9,12 +9,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from kitty_tab_monitor import assistant, assistant_tools
-from kitty_tab_monitor.assistant import ask_model, run_tool, tool_names
-from kitty_tab_monitor.assistant_tools import (
+from kitty_kater import assistant, assistant_tools
+from kitty_kater.assistant import ask_model, run_tool, tool_names
+from kitty_kater.assistant_tools import (
     PageServer, check_public, find_atem, html_text, page_name, read_page, search,
 )
-from kitty_tab_monitor.config import Config
+from kitty_kater.config import Config
 
 
 class LocalServer:

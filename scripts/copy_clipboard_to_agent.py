@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from kitty_tab_monitor.clipboard_upload import main
+from kitty_kater.clipboard_upload import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

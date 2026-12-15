@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from kitty_tab_monitor.detector import (
+from kitty_kater.detector import (
     decision_signature,
     interaction_surface,
     looks_like_classifier_retry_offer,
@@ -11,8 +11,8 @@ from kitty_tab_monitor.detector import (
     looks_like_transient_agent_model_failure,
     signature,
 )
-from kitty_tab_monitor.keep_awake import has_running_task
-from kitty_tab_monitor.monitor import Monitor
+from kitty_kater.keep_awake import has_running_task
+from kitty_kater.monitor import Monitor
 
 
 def window(*cmdlines):

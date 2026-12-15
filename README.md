@@ -1,46 +1,49 @@
-# kitty-tab-monitor
+# kitty-kater
 
 Automate safe coding-agent approvals across Kitty tabs, upload clipboard files and images with a preview lightbox, and ask a side-pane assistant about any window. Works with local shells, SSH, mosh, and tmux.
 
+## Install
+
+You need Kitty, Python 3.8+, git, and an OpenAI-compatible endpoint with an API key for model-backed features. On macOS, git and Python come with Apple's command line tools (`xcode-select --install`).
+
+```sh
+curl -fsSL https://kater.sh/kitty | sh
+```
+
+The installer puts the code in `~/.kitty-kater` and a `kitty-kater` command in `~/.local/bin`. It never edits your files. Instead it prints what is left to set up, such as:
+
+- the `kitty.conf` lines that turn on remote control and add the shortcuts below
+- where to put your model key: `~/.kitty-kater/.env`, with `KTM_API_KEY`, `KTM_BASE_URL`, and `KTM_MODEL` (default `gpt-6.2-sol`)
+- how to add `~/.local/bin` to `PATH`
+
+Run `kitty-kater --setup` any time to see what is still missing. Run the same `curl` command again to upgrade. Upgrades keep your `.env`, your `approval-rules.local.md`, and your changes to `config.json`. If a change conflicts with the new version, the installer sets it aside in git and says how to see it.
+
+To choose a version or place, set `KTM_INSTALL_VERSION` (a release tag such as `v0.7.0`, or `main`), `KTM_INSTALL_DIR`, or `KTM_INSTALL_BIN` for the installer. Settings keep their `KTM_` prefix from the project's earlier name, kitty-tab-monitor.
+
 ## Quick start
 
-You need Kitty, Python 3.8+, and an OpenAI-compatible endpoint with an API key for model-backed features.
-
-1. From the checkout, run `./install.sh` to enable Kitty remote control. Quit and reopen Kitty.
-2. Copy `.env.example` to `.env` if you haven't configured it yet. Set `KTM_API_KEY`, `KTM_BASE_URL`, and `KTM_MODEL` (default `gpt-6.2-sol`). The [assistant pane](#assistant-pane) shares this endpoint unless you give it its own.
-3. From a dedicated local Kitty tab, run `./run.sh --dry-run` to preview approval decisions. Stop with Ctrl+C, then start the monitor:
+1. Follow the installer's steps. Quit and reopen Kitty after turning on remote control.
+2. From a dedicated local Kitty tab, run `kitty-kater --dry-run` to preview approval decisions. Stop with Ctrl+C, then start the monitor:
 
    ```sh
-   ./run.sh --keep-awake --shell-failure-help
+   kitty-kater --keep-awake --shell-failure-help
    ```
 
-`--keep-awake` prevents system sleep during detected work and for a 10-minute grace period. `--shell-failure-help` opens the assistant pane with an explanation when a shell command fails. Run one monitor per Kitty socket. Use `KTM_SOCKET` to select a specific socket.
+`--keep-awake` prevents system sleep during detected work and for a 10-minute grace period. `--shell-failure-help` opens the [assistant pane](#assistant-pane) with an explanation when a shell command fails. Run one monitor per Kitty socket. Use `KTM_SOCKET` to select a specific socket.
+
+To work on kitty-kater itself, clone the repository and run `./run.sh` from the checkout instead. `./run.sh --setup` prints the `kitty.conf` lines for that checkout.
 
 ## macOS shortcuts
 
-Install **Ctrl+Option+Cmd+V** for clipboard uploads with `clip2png` installed:
+`kitty-kater --setup` prints these bindings with the right paths for your install:
 
-```sh
-python3 scripts/install_clipboard_shortcut.py
-```
-
-Use `--clip2png /path/to/clip2png` if the installer can't find it, or `--hotkey` to choose a different binding.
-
+- **Ctrl+Option+Cmd+V** uploads clipboard files and images. It needs `clip2png` on `PATH`, or set `KTM_CLIP2PNG`.
 - **Ctrl+Option+Cmd+E** opens the assistant pane beside the current window, or moves focus between the pane and that window.
 - **Ctrl+Option+Cmd+B** shows or hides the tab bar in the current Kitty window.
-- **Ctrl+Option+Cmd+S** saves the current Kitty OS window's tabs to `~/.config/kitty/sessions/kitty-tab-monitor.kitty-session`.
+- **Ctrl+Option+Cmd+S** saves the current Kitty OS window's tabs to `~/.config/kitty/sessions/kitty-kater.kitty-session`.
 - **Ctrl+Option+Cmd+L** restores that saved Kitty session.
 
-Add these bindings to `~/.config/kitty/kitty.conf`, using the absolute path to your checkout:
-
-```conf
-map ctrl+alt+cmd+e kitten /absolute/path/to/kitty-tab-monitor/kittens/explain_shell_command.py
-map ctrl+alt+cmd+b kitten /absolute/path/to/kitty-tab-monitor/kittens/toggle_tab_bar.py
-map ctrl+alt+cmd+s save_as_session --save-only --use-foreground-process ~/.config/kitty/sessions/kitty-tab-monitor.kitty-session
-map ctrl+alt+cmd+l goto_session ~/.config/kitty/sessions/kitty-tab-monitor.kitty-session
-```
-
-The save mapping uses Kitty's native `save_as_session` action with a fixed path. It records the current tabs, layouts, working directories, and foreground processes when Kitty shell integration can report them. Kitty's SSH kitten connections can be restored. Existing remote SSH, mosh, or tmux processes must still be available when the session is restored. Press **Ctrl+Cmd+,** in Kitty to reload the bindings.
+On Linux the same bindings use Super in place of Cmd, without the clipboard upload. The save mapping uses Kitty's native `save_as_session` action with a fixed path. It records the current tabs, layouts, working directories, and foreground processes when Kitty shell integration can report them. Kitty's SSH kitten connections can be restored. Existing remote SSH, mosh, or tmux processes must still be available when the session is restored. Press **Ctrl+Cmd+,** in Kitty to reload the bindings.
 
 ## Clipboard files and images
 
@@ -50,9 +53,9 @@ Claude Code on the same Mac attaches the clipboard image on every paste, so a pa
 
 The local lightbox previews the batch after the paste. It shows image thumbnails, first PDF pages, text excerpts, ZIP listings, and file details. With `ffmpeg` or `ffprobe` installed locally, it can also show MP4/MOV frames and audio metadata. Use **Up/Down** to page through a large batch and **Enter** to close the lightbox. Press **Enter** again when you're ready to submit the draft.
 
-Clipboard uploads run independently of the monitor and model key. Remote destinations use non-interactive SSH. On Linux, run `python3 scripts/copy_clipboard_to_agent.py --window-id 7 --file /path/to/file` from a separate local shell. Use `kitty @ ls` to find the agent's window ID and repeat `--file` for a batch.
+Clipboard uploads run independently of the monitor and model key. Remote destinations use non-interactive SSH. On Linux, run `python3 ~/.kitty-kater/scripts/copy_clipboard_to_agent.py --window-id 7 --file /path/to/file` from a separate local shell. Use `kitty @ ls` to find the agent's window ID and repeat `--file` for a batch.
 
-If a connection or draft changes during upload, the notification and `~/.local/share/kitty-tab-monitor/clipboard-upload.log` report the saved paths. If the helper can't infer a remote destination, set the Kitty window's SSH alias:
+If a connection or draft changes during upload, the notification and `~/.local/share/kitty-kater/clipboard-upload.log` report the saved paths. If the helper can't infer a remote destination, set the Kitty window's SSH alias:
 
 ```sh
 kitty @ set-user-vars --match id:7 ktm_ssh_host=Genie
@@ -114,11 +117,11 @@ Ask for a page or document, and the assistant writes it as Markdown and opens it
 
 ### Layout and storage
 
-When the pane opens in a tab that uses another layout, the tab switches to `splits`. It returns to its previous layout when the pane closes. The pane masks common secret formats, such as API tokens, private keys, and `PASSWORD=` values, before screen text leaves your machine. Conversations and pages stay in `~/.local/share/kitty-tab-monitor/assistant/` for 7 days. Remote output and exit codes are limited to what Kitty and tmux can see.
+When the pane opens in a tab that uses another layout, the tab switches to `splits`. It returns to its previous layout when the pane closes. The pane masks common secret formats, such as API tokens, private keys, and `PASSWORD=` values, before screen text leaves your machine. Conversations and pages stay in `~/.local/share/kitty-kater/assistant/` for 7 days. Remote output and exit codes are limited to what Kitty and tmux can see.
 
 ## Approval controls
 
-The monitor can type replies into live terminals, including background tabs. Use `window_title_include` in `config.json` to restrict it to specific tabs, and start with `--dry-run` to check its decisions. The configured model receives the relevant visible prompt and basic tab and workspace context. Secret prompts and unfinished human prerequisites are held for review.
+The monitor can type replies into live terminals, including background tabs. Use `window_title_include` in `~/.kitty-kater/config.json` to restrict it to specific tabs, and start with `--dry-run` to check its decisions. The configured model receives the relevant visible prompt and basic tab and workspace context. Secret prompts and unfinished human prerequisites are held for review.
 
 ### Add personal approval rules
 
@@ -132,7 +135,7 @@ The monitor can type replies into live terminals, including background tabs. Use
    - Require human review before running a deployment command.
    ```
 
-3. Stop the running monitor and start it with `./run.sh --dry-run`. Check a matching prompt for the expected approval or hold in the monitor log. When you're satisfied, stop the dry run and restart with your usual flags. The monitor loads rules at startup.
+3. Stop the running monitor and start it with `kitty-kater --dry-run`. Check a matching prompt for the expected approval or hold in the monitor log. When you're satisfied, stop the dry run and restart with your usual flags. The monitor loads rules at startup.
 
 | Rule ID | Accepted value | Effect |
 | --- | --- | --- |
@@ -145,12 +148,12 @@ The monitor can type replies into live terminals, including background tabs. Use
 | `approval.process_stop` | `manual_review` | Require review for stopping processes. |
 | `approval.user_service_restart` | `manual_review` | Require review for restarting a user-scoped service. |
 
-The monitor replaces the matching [bundled rule](kitty_tab_monitor/approval-rules.md) before sending the effective policy to the model. Each ID can appear once. An unknown ID or invalid value is reported in the monitor log and blocks the model request. Markdown bullets add restrictions alongside the effective rules and external prerequisites.
+The monitor replaces the matching [bundled rule](kitty_kater/approval-rules.md) before sending the effective policy to the model. Each ID can appear once. An unknown ID or invalid value is reported in the monitor log and blocks the model request. Markdown bullets add restrictions alongside the effective rules and external prerequisites.
 
-For a user's personal rule, edit `approval-rules.local.md`. Git ignores this file in the checkout. Edit the bundled policy to change the defaults for everyone. The configured model receives the personal rules, so keep credentials out of the file. If you use a custom `system_prompt`, include `{approval_rules}` where the merged rules should appear.
+For a user's personal rule, edit `approval-rules.local.md`. Git ignores this file, and upgrades keep it. Edit the bundled policy to change the defaults for everyone. The configured model receives the personal rules, so keep credentials out of the file. If you use a custom `system_prompt`, include `{approval_rules}` where the merged rules should appear.
 
 ### Retries and logs
 
-Retryable agent capacity errors can trigger retries after 5, 10, and 30 minutes when the input is clear. The monitor logs decisions in `~/.local/share/kitty-tab-monitor/monitor.log`.
+Retryable agent capacity errors can trigger retries after 5, 10, and 30 minutes when the input is clear. The monitor logs decisions in `~/.local/share/kitty-kater/monitor.log`.
 
-Run `./run.sh --help` for configuration options.
+Run `kitty-kater --help` for configuration options.

@@ -3,9 +3,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
-from kitty_tab_monitor import __build_date__, __version__
-from kitty_tab_monitor.detector import WindowState, signature
-from kitty_tab_monitor.monitor import Monitor
+from kitty_kater import __build_date__, __version__
+from kitty_kater.detector import WindowState, signature
+from kitty_kater.monitor import Monitor
 
 
 class FakeRC:
@@ -71,7 +71,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc = FakeRC(send_ok=send_ok, send_error=send_error)
         return monitor
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_types_text_then_sends_native_enter(self, sleep):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -100,7 +100,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.focus_tab.assert_not_called()
         monitor.rc.focus_window.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_submits_when_typing_hides_codex_shortcuts_hint(self, _sleep):
         before = self.codex_capacity_placeholder_screen()
         after = before.replace("Ask Codex to do anything", "retry").replace(
@@ -121,7 +121,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.focus_tab.assert_not_called()
         monitor.rc.focus_window.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_submits_when_status_rows_change_but_task_does_not(self, _sleep):
         before = self.codex_capacity_placeholder_screen().replace(
             "\n\n› Ask", "\n1 background terminal running · /ps to view · /stop to close\n› Ask",
@@ -141,7 +141,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertTrue(monitor._submit_retry(11, before))
         monitor.rc.send_key.assert_called_once_with(11, "enter")
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_waits_for_remote_draft_and_accepts_composer_redraw(self, sleep):
         before = (
             "Older transcript row\n"
@@ -171,7 +171,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_key.assert_called_once_with(11, "enter")
         monitor.rc.focus_window.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_still_checks_final_input_task_and_tmux_target(self, _sleep):
         before = self.codex_capacity_placeholder_screen()
         typed = before.replace("Ask Codex to do anything", "retry")
@@ -199,7 +199,7 @@ class MonitorActionTests(unittest.TestCase):
                 self.assertFalse(monitor._submit_retry(11, before))
                 monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_submits_when_footer_hints_change_with_the_draft(self, _sleep):
         codex = self.codex_429_screen()
         claude = (
@@ -235,7 +235,7 @@ class MonitorActionTests(unittest.TestCase):
                 self.assertTrue(monitor._submit_retry(11, before))
                 monitor.rc.send_key.assert_called_once_with(11, "enter")
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_still_withholds_enter_when_footer_identity_changes(self, _sleep):
         before = self.codex_429_screen()
         typed = before.replace("› Ask Codex to do anything", "› retry")
@@ -261,9 +261,9 @@ class MonitorActionTests(unittest.TestCase):
                 details = json.loads(messages[-1].split(" :: ", 1)[1])
                 self.assertEqual(details["reason"], reason)
 
-    @patch("kitty_tab_monitor.monitor.decide")
-    @patch("kitty_tab_monitor.monitor.time.sleep")
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.decide")
+    @patch("kitty_kater.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_scheduled_429_retry_submits_when_codex_shows_goal_status(
             self, monotonic, _sleep, decide_mock):
         monitor = self.make_monitor()
@@ -297,7 +297,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertTrue(monitor.transient_model_retries[11]["awaiting_result"])
         decide_mock.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_with_failed_text_send_never_presses_enter(self, sleep):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -309,7 +309,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.get_text_with_cursor.assert_not_called()
         sleep.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_does_not_submit_changed_input_or_cursor(self, _sleep):
         before = self.codex_capacity_placeholder_screen()
         after = before.replace("Ask Codex to do anything", "retry")
@@ -353,7 +353,7 @@ class MonitorActionTests(unittest.TestCase):
                 monitor.rc.send_text.assert_not_called()
                 monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_does_not_submit_when_context_changes(self, _sleep):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -367,7 +367,7 @@ class MonitorActionTests(unittest.TestCase):
 
         monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_does_not_submit_when_cursor_read_fails(self, _sleep):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -378,7 +378,7 @@ class MonitorActionTests(unittest.TestCase):
 
         monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_does_not_submit_when_final_screen_read_fails(self, _sleep):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -391,7 +391,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertFalse(monitor._submit_retry(11, before))
         monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_reports_failed_native_enter(self, _sleep):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -407,7 +407,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_called_once_with(11, "retry")
         monitor.rc.send_key.assert_called_once_with(11, "enter")
 
-    @patch("kitty_tab_monitor.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.sleep")
     def test_retry_logs_why_enter_was_withheld(self, _sleep):
         messages = []
         monitor = self.make_monitor(logger=messages.append)
@@ -424,9 +424,9 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(details["reason"], "retry input changed before Enter")
         monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
-    @patch("kitty_tab_monitor.monitor.time.sleep")
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.decide")
+    @patch("kitty_kater.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_failed_retry_submission_never_appends_duplicate_retry(self, monotonic, _sleep, decide_mock):
         messages = []
         monitor = self.make_monitor(logger=messages.append)
@@ -467,9 +467,9 @@ class MonitorActionTests(unittest.TestCase):
         monitor.awake.set_hold.assert_has_calls([call(True), call(False)])
         decide_mock.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
-    @patch("kitty_tab_monitor.monitor.time.sleep")
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.decide")
+    @patch("kitty_kater.monitor.time.sleep")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_scheduled_retry_submits_after_input_hides_shortcuts(self, monotonic, _sleep, decide_mock):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -534,7 +534,7 @@ class MonitorActionTests(unittest.TestCase):
             "keep_awake=disabled lease=600s",
         )
 
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_failed_auto_mode_switches_to_manual_once_after_fallback(
         self, monotonic
     ):
@@ -590,7 +590,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertFalse(monitor._recover_from_auto_mode_failure(window, screen))
         self.assertNotIn(11, monitor.auto_mode_failures)
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_classifier_retry_offer_switches_manual_then_retries(self, decide_mock):
         messages = []
         monitor = self.make_monitor(logger=messages.append)
@@ -627,7 +627,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertIn("SENT Shift+Tab", messages[-2])
         self.assertIn("SENT retry + Enter", messages[-1])
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_classifier_blocked_another_retry_wording_switches_mode(
         self, decide_mock
     ):
@@ -651,7 +651,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_not_called()
         decide_mock.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_classifier_retry_offer_requires_empty_input_and_auto_mode(
         self, decide_mock
     ):
@@ -673,8 +673,8 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_not_called()
         decide_mock.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
-    @patch("kitty_tab_monitor.monitor.time.monotonic", return_value=100.0)
+    @patch("kitty_kater.monitor.decide")
+    @patch("kitty_kater.monitor.time.monotonic", return_value=100.0)
     def test_transient_model_failure_schedules_locally_without_llm(
         self, _monotonic, decide_mock
     ):
@@ -701,7 +701,7 @@ class MonitorActionTests(unittest.TestCase):
             400.0,
         )
 
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_transient_model_failure_retries_at_5_10_30_then_stops(
         self, monotonic
     ):
@@ -770,8 +770,8 @@ class MonitorActionTests(unittest.TestCase):
         )
         self.assertIn("retries exhausted", messages[-1])
 
-    @patch("kitty_tab_monitor.monitor.decide")
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.decide")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_selected_model_capacity_retries_in_exact_window_without_llm(
         self, monotonic, decide_mock
     ):
@@ -839,8 +839,8 @@ class MonitorActionTests(unittest.TestCase):
             '[app] 0:codex* 1:zsh-                    "clean up stale" 06:17 12-Dec-26',
         ])
 
-    @patch("kitty_tab_monitor.monitor.decide")
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.decide")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_capacity_retry_accepts_cursor_confirmed_codex_placeholder(self, monotonic, decide_mock):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -869,8 +869,8 @@ class MonitorActionTests(unittest.TestCase):
         for captured in monitor.rc.get_text_with_cursor.call_args_list:
             self.assertEqual(captured, call(11, preserve_wrapped_lines=True))
 
-    @patch("kitty_tab_monitor.monitor.decide")
-    @patch("kitty_tab_monitor.monitor.time.monotonic", return_value=100.0)
+    @patch("kitty_kater.monitor.decide")
+    @patch("kitty_kater.monitor.time.monotonic", return_value=100.0)
     def test_capacity_placeholder_requires_cursor_confirmation(self, _monotonic, decide_mock):
         for cursor in (None, (5, 20), (1, 3), (50, 3)):
             with self.subTest(cursor=cursor):
@@ -888,7 +888,7 @@ class MonitorActionTests(unittest.TestCase):
                 monitor.awake.set_hold.assert_not_called()
         decide_mock.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.monotonic", return_value=100.0)
+    @patch("kitty_kater.monitor.time.monotonic", return_value=100.0)
     def test_capacity_placeholder_with_unavailable_cursor_never_schedules_retry(self, _monotonic):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -901,8 +901,8 @@ class MonitorActionTests(unittest.TestCase):
         self.assertNotIn(11, monitor.transient_model_retries)
         monitor.rc.send_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.decide")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_capacity_retry_rechecks_placeholder_cursor_before_send(self, monotonic, decide_mock):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -928,7 +928,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(monitor.awake.set_hold.call_args_list, [call(True), call(False)])
         decide_mock.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.monotonic", return_value=100.0)
+    @patch("kitty_kater.monitor.time.monotonic", return_value=100.0)
     def test_capacity_placeholder_uses_physical_cursor_rows_after_soft_wraps(self, _monotonic):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -943,7 +943,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertNotIn("Ask Codex to do anything", surface)
         self.assertTrue(monitor._latest_input_is_empty(surface))
 
-    @patch("kitty_tab_monitor.monitor.time.monotonic", return_value=100.0)
+    @patch("kitty_kater.monitor.time.monotonic", return_value=100.0)
     def test_capacity_placeholder_rejects_changed_screen_before_scheduling(self, _monotonic):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -979,7 +979,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(monitor._transient_model_failure_text(11, newer_input, signature(newer_input, 40)), "")
         monitor.rc.send_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_identical_capacity_screen_completes_bounded_retry_sequence(self, monotonic):
         messages = []
         monitor = self.make_monitor(logger=messages.append)
@@ -1021,7 +1021,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(monitor.awake.set_hold.call_args_list, [call(True), call(False)])
         self.assertIn("retries exhausted", messages[-1])
 
-    @patch("kitty_tab_monitor.monitor.time.monotonic", return_value=100.0)
+    @patch("kitty_kater.monitor.time.monotonic", return_value=100.0)
     def test_capacity_failure_while_running_does_not_start_retries(self, _monotonic):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -1035,7 +1035,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_not_called()
         monitor.awake.set_hold.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.time.monotonic")
+    @patch("kitty_kater.monitor.time.monotonic")
     def test_pending_capacity_retry_is_cancelled_for_password_or_pager(self, monotonic):
         for suffix in ("Enter password:", "(END)"):
             with self.subTest(suffix=suffix):
@@ -1060,7 +1060,7 @@ class MonitorActionTests(unittest.TestCase):
                 monitor.rc.send_text.assert_not_called()
                 self.assertEqual(monitor.awake.set_hold.call_args_list, [call(True), call(False)])
 
-    @patch("kitty_tab_monitor.monitor.time.monotonic", return_value=100.0)
+    @patch("kitty_kater.monitor.time.monotonic", return_value=100.0)
     def test_transient_model_retry_success_releases_bounded_hold(self, _monotonic):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -1137,7 +1137,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(monitor.awake.tick.call_count, 3)
         self.assertEqual(monitor.awake.renew.call_count, 1)
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_implicit_confirmation_reaches_llm_and_sends_answer(self, decide_mock):
         decide_mock.return_value = ({
             "is_waiting": True,
@@ -1166,7 +1166,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_called_once_with(11, "yes\r")
         monitor.rc.focus_tab.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_old_password_transcript_does_not_hide_new_decision(self, decide_mock):
         decide_mock.return_value = ({
             "is_waiting": True,
@@ -1193,7 +1193,7 @@ class MonitorActionTests(unittest.TestCase):
 
         decide_mock.assert_called_once()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_lettered_product_choice_reaches_llm_without_trailing_tasks(
         self, decide_mock
     ):
@@ -1241,7 +1241,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertIn("My lean: C", sent_surface)
         self.assertNotIn("5 tasks", sent_surface)
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_numbered_approaches_reach_llm_without_trailing_tasks(
         self, decide_mock
     ):
@@ -1281,7 +1281,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertIn("Go with 2?", sent_surface)
         self.assertNotIn("5 tasks", sent_surface)
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_shell_prompt_supersedes_agent_question_in_scrollback(
         self, decide_mock
     ):
@@ -1431,7 +1431,7 @@ class MonitorActionTests(unittest.TestCase):
 
         self.assertEqual(monitor.awake.renew.call_count, 4)
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_visible_running_task_does_not_call_llm(self, decide_mock):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -1451,7 +1451,7 @@ class MonitorActionTests(unittest.TestCase):
 
         decide_mock.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_pager_with_decision_like_content_never_calls_llm(self, decide_mock):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -1472,7 +1472,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_not_called()
         monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_completed_numbered_status_never_calls_llm(self, decide_mock):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -1496,7 +1496,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_not_called()
         monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_same_menu_is_not_resent_after_surrounding_ui_changes(self, decide_mock):
         decide_mock.return_value = ({
             "is_waiting": True,
@@ -1533,7 +1533,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_key.assert_not_called()
 
     @patch(
-        "kitty_tab_monitor.monitor.decide",
+        "kitty_kater.monitor.decide",
         return_value=(None, "HTTP 500: temporary gateway failure"),
     )
     def test_llm_error_is_not_retried_until_decision_surface_changes(
@@ -1892,7 +1892,7 @@ class MonitorActionTests(unittest.TestCase):
         handle.assert_called_once()
         self.assertIn("screen read returned empty", messages[0])
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_sends_choice_and_enter(self, decide_mock):
         messages = []
         monitor = self.make_monitor(logger=messages.append)
@@ -1921,7 +1921,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(details["reason"], "Best routine choice")
 
     @patch(
-        "kitty_tab_monitor.monitor.decide",
+        "kitty_kater.monitor.decide",
         return_value=({
             "is_waiting": True,
             "action": "type",
@@ -1960,7 +1960,7 @@ class MonitorActionTests(unittest.TestCase):
         _decide.assert_not_called()
 
     @patch(
-        "kitty_tab_monitor.monitor.decide",
+        "kitty_kater.monitor.decide",
         return_value=({
             "is_waiting": True,
             "action": "type",
@@ -2023,7 +2023,7 @@ class MonitorActionTests(unittest.TestCase):
                 self.assertEqual(decision["text_to_send"], "")
                 self.assertTrue(decision["press_enter"])
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_personal_restrictions_apply_to_local_approval_shortcuts(self, decide_mock):
         decide_mock.return_value = ({
             "is_waiting": True, "action": "none", "text_to_send": "", "press_enter": False,
@@ -2049,7 +2049,7 @@ class MonitorActionTests(unittest.TestCase):
                 decide_mock.assert_called_once()
                 monitor.rc.send_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_short_continuation_reviews_preceding_turn(self, decide_mock):
         decide_mock.return_value = ({
             **self.decision, "text_to_send": "", "reason": "approve design section",
@@ -2082,7 +2082,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_called_once_with(11, "yes\r")
         monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_continuation_waits_for_manual_adb_pairing(self, decide_mock):
         messages = []
         monitor = self.make_monitor(logger=messages.append)
@@ -2108,7 +2108,7 @@ class MonitorActionTests(unittest.TestCase):
         details = json.loads(messages[-1].split(" :: ", 1)[1])
         self.assertEqual(details["reason"], "manual adb pairing pending")
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_continuation_resumes_after_adb_pairing_success(self, decide_mock):
         decide_mock.return_value = ({
             **self.decision, "text_to_send": "", "reason": "pairing success verified",
@@ -2135,7 +2135,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertIn("Successfully paired to", decide_mock.call_args.args[2])
         monitor.rc.send_text.assert_called_once_with(11, "continue\r")
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_external_handoffs_never_submit_invented_completion(self, decide_mock):
         cases = (
             (
@@ -2183,7 +2183,7 @@ class MonitorActionTests(unittest.TestCase):
                 )
         decide_mock.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_external_handoff_without_suggestion_cannot_get_llm_completion(self, decide_mock):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -2201,7 +2201,7 @@ class MonitorActionTests(unittest.TestCase):
         decide_mock.assert_not_called()
         monitor.rc.send_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_success_words_do_not_override_pending_external_work(self, decide_mock):
         results = (
             'Reply "done" after you finish.',
@@ -2230,7 +2230,7 @@ class MonitorActionTests(unittest.TestCase):
                 monitor.rc.send_text.assert_not_called()
         decide_mock.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_unrecognized_handoff_short_answers_require_semantic_review(self, decide_mock):
         decide_mock.return_value = ({
             **self.decision, "action": "none", "text_to_send": "",
@@ -2258,7 +2258,7 @@ class MonitorActionTests(unittest.TestCase):
                 self.assertIn(request, decide_mock.call_args.args[2])
                 monitor.rc.send_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_real_tool_results_in_new_turn_can_release_continuation(self, decide_mock):
         decide_mock.return_value = ({
             **self.decision, "text_to_send": "", "reason": "tool verified all prerequisites",
@@ -2292,7 +2292,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertNotIn("I need you to", surface)
         monitor.rc.send_text.assert_called_once_with(11, "continue\r")
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_handoff_does_not_block_safe_tool_approval(self, decide_mock):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -2311,7 +2311,7 @@ class MonitorActionTests(unittest.TestCase):
         decide_mock.assert_called_once()
         monitor.rc.send_text.assert_called_once_with(11, "1\r")
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_human_completion_menu_is_not_a_tool_approval(self, decide_mock):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -2328,7 +2328,7 @@ class MonitorActionTests(unittest.TestCase):
         decide_mock.assert_not_called()
         monitor.rc.send_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_completed_wait_and_old_handoff_do_not_hold_a_new_menu(self, decide_mock):
         monitor = self.make_monitor()
         monitor.rc = Mock()
@@ -2348,7 +2348,7 @@ class MonitorActionTests(unittest.TestCase):
         decide_mock.assert_called_once()
         monitor.rc.send_text.assert_called_once_with(11, "1\r")
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_explicit_user_confirmation_in_new_turn_is_reviewable(self, decide_mock):
         decide_mock.return_value = ({
             **self.decision, "text_to_send": "", "reason": "user confirmed prerequisites",
@@ -2374,7 +2374,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertNotIn("I need you to", decide_mock.call_args.args[2])
         monitor.rc.send_text.assert_called_once_with(11, "yes\r")
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_workspace_file_edit_selects_one_time_yes(self, decide_mock):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -2400,7 +2400,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_called_once_with(11, "1\r")
 
     @patch(
-        "kitty_tab_monitor.monitor.decide",
+        "kitty_kater.monitor.decide",
         return_value=({
             "is_waiting": True,
             "action": "type",
@@ -2444,7 +2444,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_called_once_with(11, "yes, write the spec\r")
         monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_long_typed_input_is_not_treated_as_ghost(self, decide_mock):
         monitor = self.make_monitor()
         monitor.awake = Mock()
@@ -2468,7 +2468,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_not_called()
 
     @patch(
-        "kitty_tab_monitor.monitor.decide",
+        "kitty_kater.monitor.decide",
         return_value=({
             "is_waiting": True,
             "action": "type",
@@ -2503,7 +2503,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_not_called()
         self.assertIn("BLOCKED ghost suggestion by guard", messages[-1])
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_same_ghost_text_on_new_turn_gets_a_new_decision(self, decide_mock):
         decide_mock.return_value = ({
             "is_waiting": True,
@@ -2588,7 +2588,7 @@ class MonitorActionTests(unittest.TestCase):
 
         self.assertIsNone(Monitor._local_continuation_decision(screen))
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_newer_shell_prompt_supersedes_old_local_continuation(
         self, decide_mock
     ):
@@ -2619,7 +2619,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_not_called()
 
     @patch(
-        "kitty_tab_monitor.monitor.decide",
+        "kitty_kater.monitor.decide",
         return_value=({
             "is_waiting": True,
             "action": "type",
@@ -2650,7 +2650,7 @@ class MonitorActionTests(unittest.TestCase):
         monitor.rc.send_text.assert_called_once_with(11, "\r")
         monitor.rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_send_failure_leaves_prompt_retryable(self, _decide):
         monitor = self.make_monitor(send_ok=False)
         state = WindowState()
@@ -2664,7 +2664,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(state.last_action_ts, 0)
         self.assertTrue(monitor.guard.rate_ok())
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_send_exception_leaves_prompt_retryable(self, _decide):
         monitor = self.make_monitor(send_error=TimeoutError("kitty timed out"))
         state = WindowState()
@@ -2678,7 +2678,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(state.last_handled_sig, "")
         self.assertEqual(state.last_action_ts, 0)
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_changed_target_screen_blocks_stale_llm_answer(self, _decide):
         messages = []
         monitor = self.make_monitor(logger=messages.append)
@@ -2698,7 +2698,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(state.last_handled_sig, "")
         self.assertIn("target changed -> not sending", messages[-1])
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_surrounding_ui_churn_does_not_block_same_menu_answer(self, _decide):
         monitor = self.make_monitor()
         state = WindowState()
@@ -2723,7 +2723,7 @@ class MonitorActionTests(unittest.TestCase):
 
         self.assertEqual(monitor.rc.sent, [(11, "1\r")])
 
-    @patch("kitty_tab_monitor.monitor.decide", return_value=(decision, None))
+    @patch("kitty_kater.monitor.decide", return_value=(decision, None))
     def test_new_running_state_blocks_answer_to_menu_left_in_scrollback(
         self, _decide
     ):
@@ -2752,7 +2752,7 @@ class MonitorActionTests(unittest.TestCase):
         self.assertEqual(state.last_handled_sig, "")
         self.assertIn("target no longer waiting for decision", messages[-1])
 
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_rate_limit_defers_decision(self, decide_mock):
         monitor = self.make_monitor()
         monitor.guard.cfg.max_actions_per_min = 0
@@ -2766,3 +2766,19 @@ class MonitorActionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OwnWindowTests(unittest.TestCase):
+    def test_the_monitor_never_reads_its_own_pane_or_lightbox_whatever_their_titles(self):
+        monitor = Monitor(make_config(), lambda _message: None)
+        monitor.awake = Mock()
+        monitor.rc = Mock()
+        windows = [
+            {"id": 5, "title": "agent", "user_vars": {}},
+            {"id": 6, "title": "renamed pane", "user_vars": {"ktm_assistant_target": "5"}},
+            {"id": 7, "title": "renamed lightbox", "user_vars": {"ktm_lightbox": "1"}},
+        ]
+        monitor.rc.ls.return_value = [{"id": 1, "tabs": [{"id": 2, "title": "work", "windows": windows}]}]
+        monitor.rc.get_text.return_value = "$ "
+        monitor.tick()
+        self.assertEqual({call.args[0] for call in monitor.rc.get_text.call_args_list}, {5})

@@ -82,7 +82,7 @@ class Config:
         r"git\s+push\b.*--force", r"shutdown", r"reboot", r":\(\)\s*\{", r">\s*/dev/sd",
     ])
     window_title_include: list[str] = field(default_factory=list)   # empty = all tabs
-    window_title_exclude: list[str] = field(default_factory=lambda: ["tab-monitor"])
+    window_title_exclude: list[str] = field(default_factory=lambda: ["kitty-kater"])
     extra_decision_patterns: list[str] = field(default_factory=list)
     extra_password_patterns: list[str] = field(default_factory=list)
     extra_running_patterns: list[str] = field(default_factory=list)
@@ -91,7 +91,7 @@ class Config:
     # --- plumbing ---
     kitty_socket: str = ""                      # e.g. unix:/tmp/kitty-1234; "" = inherit KITTY_LISTEN_ON
     kitty_rc_password: str = ""                 # usually from KITTY_RC_PASSWORD env
-    log_file: str = "~/.local/share/kitty-tab-monitor/monitor.log"
+    log_file: str = "~/.local/share/kitty-kater/monitor.log"
 
     # --- prompts (may be given as a list of lines in config.json; joined on load) ---
     system_prompt: str = ""                     # legacy override for the bundled approval prompt

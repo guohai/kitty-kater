@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from kitty_tab_monitor.kitty_rc import KittyRC, _cwd_path, _workspace_for_cwd, iter_windows
+from kitty_kater.kitty_rc import KittyRC, _cwd_path, _workspace_for_cwd, iter_windows
 
 
 class FocusedOverlayTests(unittest.TestCase):
@@ -21,6 +21,9 @@ class FocusedOverlayTests(unittest.TestCase):
         self.assertEqual(args[args.index("--source-window") + 1], "id:7 and state:focused")
         self.assertIn("--title=preview", args)
         self.assertNotIn("--wait-for-child-to-exit", args)
+        self.assertFalse([arg for arg in args if arg.startswith("--var=")])
+        rc.launch_focused_overlay(7, ["python3", "/lightbox"], title="preview", user_vars={"ktm_lightbox": "1"})
+        self.assertIn("--var=ktm_lightbox=1", rc._run.call_args.args[0])
         window["is_focused"] = False
         rc._run.reset_mock()
         self.assertFalse(rc.launch_focused_overlay(7, ["python3", "/lightbox"], title="preview"))
@@ -84,7 +87,7 @@ class WorkspaceTests(unittest.TestCase):
 
 
 class KittyRCTests(unittest.TestCase):
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_passes_password_via_environment_not_command_line(self, run):
         with patch.dict(os.environ, {"KITTY_PUBLIC_KEY": "1:key"}):
             KittyRC(socket="unix:/tmp/kitty", password="secret")._run(["ls"])
@@ -93,15 +96,15 @@ class KittyRCTests(unittest.TestCase):
         self.assertNotIn("secret", args[0])
         self.assertEqual(kwargs["env"]["KITTY_RC_PASSWORD"], "secret")
 
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_skips_password_when_public_key_is_unavailable(self, run):
         with patch.dict(os.environ, {}, clear=True):
             KittyRC(socket="unix:/tmp/kitty", password="secret")._run(["ls"])
 
         self.assertIsNone(run.call_args.kwargs["env"])
 
-    @patch("kitty_tab_monitor.kitty_rc.os.stat")
-    @patch("kitty_tab_monitor.kitty_rc.glob.glob")
+    @patch("kitty_kater.kitty_rc.os.stat")
+    @patch("kitty_kater.kitty_rc.glob.glob")
     def test_discovers_single_owned_socket(self, glob_paths, os_stat):
         glob_paths.return_value = ["/tmp/kitty-123"]
         os_stat.return_value = SimpleNamespace(st_mode=0o140600, st_uid=os.getuid())
@@ -111,19 +114,19 @@ class KittyRCTests(unittest.TestCase):
         self.assertEqual(socket, "unix:/tmp/kitty-123")
 
     @patch.object(KittyRC, "_discover_socket", return_value="unix:/tmp/kitty-123")
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_auto_discovery_prevents_terminal_transport(self, run, _discover):
         KittyRC()._run(["ls"])
 
         command = run.call_args.args[0]
         self.assertEqual(command[:4], ["kitty", "@", "--to", "unix:/tmp/kitty-123"])
 
-    @patch("kitty_tab_monitor.kitty_rc.glob.glob", return_value=[])
+    @patch("kitty_kater.kitty_rc.glob.glob", return_value=[])
     def test_missing_socket_has_actionable_error(self, _glob_paths):
         with self.assertRaisesRegex(RuntimeError, "KTM_SOCKET"):
             KittyRC()._discover_socket()
 
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_password_protected_error_names_required_setup(self, run):
         run.return_value = SimpleNamespace(
             returncode=1,
@@ -134,7 +137,7 @@ class KittyRCTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "KITTY_PUBLIC_KEY"):
             KittyRC(socket="unix:/tmp/kitty-123").ls()
 
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_get_text_failure_includes_window_and_stderr(self, run):
         run.return_value = SimpleNamespace(
             returncode=1,
@@ -147,7 +150,7 @@ class KittyRCTests(unittest.TestCase):
         ):
             KittyRC(socket="unix:/tmp/kitty-123").get_text(17)
 
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_get_text_with_cursor_strips_ansi_and_returns_position(self, run):
         run.return_value = SimpleNamespace(
             returncode=0,
@@ -165,7 +168,7 @@ class KittyRCTests(unittest.TestCase):
         self.assertNotIn("--ansi", command)
         self.assertIn("--add-cursor", command)
 
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_send_key_targets_exact_window(self, run):
         run.return_value = SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
 
@@ -177,7 +180,7 @@ class KittyRCTests(unittest.TestCase):
             ["send-key", "--match", "id:17", "shift+tab"],
         )
 
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_preserves_physical_rows_for_tmux_input_cursor(self, run):
         run.return_value = SimpleNamespace(
             returncode=0,
@@ -191,7 +194,7 @@ class KittyRCTests(unittest.TestCase):
         self.assertEqual(cursor, (3, 3))
         self.assertIn("--add-wrap-markers", run.call_args.args[0])
 
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_send_text_targets_exact_window_without_focusing(self, run):
         run.return_value = SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
 
@@ -204,7 +207,7 @@ class KittyRCTests(unittest.TestCase):
         )
         self.assertEqual(run.call_args.kwargs["input"], b"2\r")
 
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_can_retain_soft_wrap_markers_for_multiline_input_validation(self, run):
         body = "\u203a long draft\rwrapped draft\r\n  hard continuation\n"
         run.return_value = SimpleNamespace(

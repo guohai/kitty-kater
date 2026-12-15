@@ -1,7 +1,7 @@
 import unittest
 import re
 
-from kitty_tab_monitor.detector import (
+from kitty_kater.detector import (
     _TMUX_STATUS_LINE,
     StabilityTracker,
     decision_signature,

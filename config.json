@@ -21,14 +21,14 @@
   ],
 
   "window_title_include": [],
-  "window_title_exclude": ["tab-monitor"],
+  "window_title_exclude": ["kitty-kater"],
   "extra_decision_patterns": [],
   "extra_password_patterns": [],
   "extra_running_patterns": [],
   "extra_continuation_values": [],
 
   "kitty_socket": "",
-  "log_file": "~/.local/share/kitty-tab-monitor/monitor.log",
+  "log_file": "~/.local/share/kitty-kater/monitor.log",
 
   "user_prompt_template": [
     "Tab title: {tab_title}",

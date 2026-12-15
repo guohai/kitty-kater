@@ -231,22 +231,36 @@ class KittyRC:
         r = self._run(["focus-window", "--match", f"id:{window_id}"])
         return r.returncode == 0
 
-    def launch_focused_overlay(self, window_id: int, command: list[str], *, title: str) -> bool:
+    def launch_focused_overlay(self, window_id: int, command: list[str], *, title: str,
+                               user_vars: dict | None = None) -> bool:
         """Open an overlay for the window currently receiving keyboard input."""
         if not any(w["window_id"] == window_id and w["has_keyboard_focus"]
                    for w in iter_windows(self.ls())):
             return False
-        return self._launch_overlay(f"id:{window_id} and state:focused", command, title=title)
+        return self._launch_overlay(f"id:{window_id} and state:focused", command, title=title,
+                                    user_vars=user_vars)
 
-    def _launch_overlay(self, target: str, command: list[str], *, title: str) -> bool:
+    def _launch_overlay(self, target: str, command: list[str], *, title: str,
+                        user_vars: dict | None = None) -> bool:
         # Never pass `--wait-for-child-to-exit`: kitty 0.48 does not answer it after the
         # child exits, which leaves the caller blocked.
         r = self._run([
             "launch", "--type=overlay", f"--title={title}",
+            *(f"--var={key}={value}" for key, value in (user_vars or {}).items()),
             "--match", target.replace("id:", "window_id:", 1), "--source-window", target,
             "--", *command,
         ], timeout=8)
         return r.returncode == 0
+
+
+# Windows kitty-kater opens itself carry one of these user vars, so the monitor never reads them.
+ASSISTANT_VAR = "ktm_assistant_target"
+LIGHTBOX_VAR = "ktm_lightbox"
+
+
+def is_own_window(window: dict) -> bool:
+    user_vars = window.get("user_vars") or {}
+    return ASSISTANT_VAR in user_vars or LIGHTBOX_VAR in user_vars
 
 
 def iter_windows(ls_data: list):

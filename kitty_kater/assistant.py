@@ -19,12 +19,12 @@ from types import SimpleNamespace
 
 from .assistant_tools import ATEM_INSTALL, definitions, failure, home_relative, read_page, search
 from .detector import _TMUX_STATUS_LINE
-from .kitty_rc import iter_windows
+from .kitty_rc import ASSISTANT_VAR, iter_windows
 from .llm import _post_stream
 from .locking import monitor_lock_path
 
-PANE_TITLE = "tab-monitor assistant"
-TARGET_VAR = "ktm_assistant_target"
+PANE_TITLE = "kitty-kater assistant"
+TARGET_VAR = ASSISTANT_VAR
 KEY_MISSING = (
     "Set the assistant key in .env to use the assistant:\n"
     "  KTM_ASSISTANT_API_KEY=...\n"

@@ -16,12 +16,12 @@ from types import SimpleNamespace
 from urllib.parse import quote
 from unittest.mock import Mock, patch
 
-from kitty_tab_monitor.clipboard_upload import (
+from kitty_kater.clipboard_upload import (
     Destination, PartialUploadError, REMOTE_ROOT, _ssh_destination, build_parser,
     capture_png, claude_input_box, clipboard_files, input_identity, remote_upload_command,
     resolve_destination, upload_file, upload_png, upload_to_window,
 )
-from kitty_tab_monitor.kitty_rc import KittyRC
+from kitty_kater.kitty_rc import KittyRC
 
 
 def remote_window(*command):
@@ -70,8 +70,8 @@ class DestinationTests(unittest.TestCase):
 
 
 class ClipboardFilesTests(unittest.TestCase):
-    @patch("kitty_tab_monitor.clipboard_upload.sys.platform", "darwin")
-    @patch("kitty_tab_monitor.clipboard_upload._run")
+    @patch("kitty_kater.clipboard_upload.sys.platform", "darwin")
+    @patch("kitty_kater.clipboard_upload._run")
     def test_file_urls_decode_spaces_unicode_and_multiple_files(self, run):
         paths = ["/tmp/report final.pdf", "/tmp/r\u00e9sum\u00e9.html", "/tmp/file#name.txt"]
         run.return_value = json.dumps(["file://" + quote(path) for path in paths]).encode()
@@ -81,20 +81,20 @@ class ClipboardFilesTests(unittest.TestCase):
         self.assertIn("NSFilenamesPboardType", run.call_args.args[0][-1])
         self.assertNotIn("public.utf8-plain-text", run.call_args.args[0][-1])
 
-    @patch("kitty_tab_monitor.clipboard_upload.sys.platform", "darwin")
-    @patch("kitty_tab_monitor.clipboard_upload._run")
+    @patch("kitty_kater.clipboard_upload.sys.platform", "darwin")
+    @patch("kitty_kater.clipboard_upload._run")
     def test_duplicate_file_urls_are_uploaded_once(self, run):
         run.return_value = b'["file:///tmp/test.txt", "file://localhost/tmp/test.txt"]'
         self.assertEqual(clipboard_files(), [Path("/tmp/test.txt")])
 
-    @patch("kitty_tab_monitor.clipboard_upload.sys.platform", "darwin")
-    @patch("kitty_tab_monitor.clipboard_upload._run")
+    @patch("kitty_kater.clipboard_upload.sys.platform", "darwin")
+    @patch("kitty_kater.clipboard_upload._run")
     def test_empty_file_clipboard_allows_image_fallback(self, run):
         run.return_value = b"[]\n"
         self.assertEqual(clipboard_files(), [])
 
-    @patch("kitty_tab_monitor.clipboard_upload.sys.platform", "darwin")
-    @patch("kitty_tab_monitor.clipboard_upload._run")
+    @patch("kitty_kater.clipboard_upload.sys.platform", "darwin")
+    @patch("kitty_kater.clipboard_upload._run")
     def test_invalid_clipboard_references_fail_closed(self, run):
         outputs = [b"invalid", b"{}", b"[null]", b'["https://host/file"]',
                    b'["file://other-host/tmp/file"]', b'["file:relative.txt"]',
@@ -104,15 +104,15 @@ class ClipboardFilesTests(unittest.TestCase):
                 run.return_value = output
                 clipboard_files()
 
-    @patch("kitty_tab_monitor.clipboard_upload.sys.platform", "darwin")
-    @patch("kitty_tab_monitor.clipboard_upload._run",
+    @patch("kitty_kater.clipboard_upload.sys.platform", "darwin")
+    @patch("kitty_kater.clipboard_upload._run",
            return_value=b'["file:///.file/id=6571367.37428757"]')
     def test_unresolved_finder_reference_requests_a_fresh_copy(self, _run):
         with self.assertRaisesRegex(ValueError, "copy it again in Finder"):
             clipboard_files()
 
-    @patch("kitty_tab_monitor.clipboard_upload.sys.platform", "linux")
-    @patch("kitty_tab_monitor.clipboard_upload._run")
+    @patch("kitty_kater.clipboard_upload.sys.platform", "linux")
+    @patch("kitty_kater.clipboard_upload._run")
     def test_other_platforms_do_not_run_macos_reader(self, run):
         self.assertEqual(clipboard_files(), [])
         run.assert_not_called()
@@ -246,7 +246,7 @@ class InputIdentityTests(unittest.TestCase):
 
 class UploadTests(unittest.TestCase):
     def setUp(self):
-        reader = patch("kitty_tab_monitor.clipboard_upload.clipboard_files", return_value=[])
+        reader = patch("kitty_kater.clipboard_upload.clipboard_files", return_value=[])
         self.clipboard_files = reader.start()
         self.addCleanup(reader.stop)
 
@@ -254,7 +254,7 @@ class UploadTests(unittest.TestCase):
         # Execute the actual upload shell protocol in an isolated local directory.
         with tempfile.TemporaryDirectory() as temporary:
             root = str(Path(temporary) / "uploads")
-            with patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", root):
+            with patch("kitty_kater.clipboard_upload.REMOTE_ROOT", root):
                 result = subprocess.run(["sh", "-c", remote_upload_command(8)],
                                         input=b"PNG test", capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -267,7 +267,7 @@ class UploadTests(unittest.TestCase):
     def test_remote_protocol_does_not_publish_partial_upload(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = str(Path(temporary) / "uploads")
-            with patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", root):
+            with patch("kitty_kater.clipboard_upload.REMOTE_ROOT", root):
                 result = subprocess.run(["sh", "-c", remote_upload_command(100)],
                                         input=b"short", capture_output=True)
             self.assertNotEqual(result.returncode, 0)
@@ -281,7 +281,7 @@ class UploadTests(unittest.TestCase):
             root = str(Path(temporary) / "uploads")
             for filename in names:
                 payload = b"" if filename == "empty.bin" else b"\x00\xff\x01binary\r\ncontents"
-                with self.subTest(filename=filename), patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", root):
+                with self.subTest(filename=filename), patch("kitty_kater.clipboard_upload.REMOTE_ROOT", root):
                     result = subprocess.run(["sh", "-c", remote_upload_command(len(payload), filename, "file-")],
                                             input=payload, capture_output=True, cwd=temporary)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -296,7 +296,7 @@ class UploadTests(unittest.TestCase):
     def test_partial_generic_upload_is_not_published(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = str(Path(temporary) / "uploads")
-            with patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", root):
+            with patch("kitty_kater.clipboard_upload.REMOTE_ROOT", root):
                 result = subprocess.run(["sh", "-c", remote_upload_command(100, "report.pdf", "file-")],
                                         input=b"short", capture_output=True)
             self.assertNotEqual(result.returncode, 0)
@@ -313,13 +313,13 @@ class UploadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "uploads"
             root.symlink_to(temporary, target_is_directory=True)
-            with patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", str(root)):
+            with patch("kitty_kater.clipboard_upload.REMOTE_ROOT", str(root)):
                 result = subprocess.run(["sh", "-c", remote_upload_command(3)],
                                         input=b"abc", capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(list(Path(temporary).glob("*/snapshot.png")), [])
 
-    @patch("kitty_tab_monitor.clipboard_upload._run")
+    @patch("kitty_kater.clipboard_upload._run")
     def test_ssh_uses_batch_auth_and_stdin_upload(self, run):
         run.return_value = b"login banner\n/tmp/ktm_coding_agent/image-ab1234/snapshot.png\n"
         with tempfile.TemporaryDirectory() as temporary:
@@ -333,7 +333,7 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(command[-2], "Genie")
         self.assertIn("stdin", run.call_args.kwargs)
 
-    @patch("kitty_tab_monitor.clipboard_upload._run")
+    @patch("kitty_kater.clipboard_upload._run")
     def test_non_image_clipboard_is_rejected(self, run):
         with tempfile.TemporaryDirectory() as temporary:
             snapshot = Path(temporary) / "snapshot.png"
@@ -342,7 +342,7 @@ class UploadTests(unittest.TestCase):
                 capture_png(snapshot, "clip2png")
             run.assert_called_once_with(["clip2png", str(snapshot)], timeout=15)
 
-    @patch("kitty_tab_monitor.clipboard_upload._run")
+    @patch("kitty_kater.clipboard_upload._run")
     def test_generic_ssh_upload_preserves_trailing_spaces_in_filename(self, run):
         expected = REMOTE_ROOT + "/file-test/report final "
         run.return_value = ("banner\n" + expected + "\n").encode()
@@ -351,7 +351,7 @@ class UploadTests(unittest.TestCase):
             source.write_bytes(b"\x00\xff")
             self.assertEqual(upload_file(source, Destination("Genie")), expected)
 
-    @patch("kitty_tab_monitor.clipboard_upload._run")
+    @patch("kitty_kater.clipboard_upload._run")
     def test_ssh_response_cannot_invent_different_filename(self, run):
         run.return_value = (REMOTE_ROOT + "/file-test/other.txt\n").encode()
         with tempfile.TemporaryDirectory() as temporary:
@@ -375,8 +375,8 @@ class UploadTests(unittest.TestCase):
         rc.paste_text.return_value = True
         return rc
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_pastes_only_path_into_original_window_without_enter(self, _capture, _upload):
         rc = self.make_rc()
         result = upload_to_window(rc, 7, "clip2png")
@@ -388,8 +388,8 @@ class UploadTests(unittest.TestCase):
         self.assertTrue(all(call.kwargs.get("preserve_wrap_markers")
                             for call in rc.get_text_with_cursor.call_args_list))
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_process_bookkeeping_changes_do_not_block_paste(self, _capture, _upload):
         rc = self.make_rc()
         initial = copy.deepcopy(rc.ls.return_value)
@@ -406,8 +406,8 @@ class UploadTests(unittest.TestCase):
         rc.paste_text.assert_called_once()
         rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_real_connection_or_process_change_still_blocks_paste(self, _capture, _upload):
         for change in ("pid", "host", "command", "disconnected"):
             with self.subTest(change=change):
@@ -431,8 +431,8 @@ class UploadTests(unittest.TestCase):
                 self.assertIn("connection", result["reason"])
                 rc.paste_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_changing_footer_counters_do_not_block_paste(self, _capture, _upload):
         rc = self.make_rc()
         screen = "agent output\n\u203a existing draft\n  ? for shortcuts  99% context left"
@@ -443,7 +443,7 @@ class UploadTests(unittest.TestCase):
         self.assertTrue(result["pasted"], result)
         rc.paste_text.assert_called_once()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_file",
+    @patch("kitty_kater.clipboard_upload.upload_file",
            return_value=REMOTE_ROOT + "/file-test/report.pdf")
     def test_copied_file_pastes_after_working_timer_wraps(self, upload):
         rc = self.make_rc()
@@ -461,9 +461,9 @@ class UploadTests(unittest.TestCase):
         rc.paste_text.assert_called_once_with(7, REMOTE_ROOT + "/file-test/report.pdf ")
         rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload._save_local",
+    @patch("kitty_kater.clipboard_upload._save_local",
            return_value=REMOTE_ROOT + "/image-test/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png",
+    @patch("kitty_kater.clipboard_upload.capture_png",
            side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_local_image_pastes_when_tmux_title_spinner_changes(self, _capture, save):
         rc = self.make_rc()
@@ -483,8 +483,8 @@ class UploadTests(unittest.TestCase):
         rc.paste_text.assert_called_once_with(7, REMOTE_ROOT + "/image-test/snapshot.png ")
         rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_pastes_into_existing_and_wrapped_drafts_without_enter(self, _capture, _upload):
         cases = (
             ("agent output\n\u203a Analyze this ", (2, 16)),
@@ -504,8 +504,8 @@ class UploadTests(unittest.TestCase):
                 rc.focus_tab.assert_not_called()
                 rc.focus_window.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_changed_multiline_draft_or_insertion_point_skips_paste(self, _capture, _upload):
         initial = InputIdentityTests.multiline_screen()
         cases = (
@@ -523,8 +523,8 @@ class UploadTests(unittest.TestCase):
                 self.assertNotIn("connection", result["reason"])
                 rc.paste_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_changed_tmux_input_retains_upload_without_pasting(self, _capture, _upload):
         rc = self.make_rc()
         rc.get_text_with_cursor.side_effect = [
@@ -536,16 +536,16 @@ class UploadTests(unittest.TestCase):
         self.assertIn("changed", result["reason"])
         rc.paste_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", side_effect=RuntimeError("SSH unavailable"))
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.upload_png", side_effect=RuntimeError("SSH unavailable"))
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_failed_upload_never_pastes(self, _capture, _upload):
         rc = self.make_rc()
         with self.assertRaisesRegex(RuntimeError, "SSH unavailable"):
             upload_to_window(rc, 7, "clip2png")
         rc.paste_text.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_file")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png")
+    @patch("kitty_kater.clipboard_upload.upload_file")
+    @patch("kitty_kater.clipboard_upload.capture_png")
     def test_finder_files_take_priority_over_image_preview(self, capture, upload):
         with tempfile.TemporaryDirectory() as temporary:
             files = [Path(temporary) / "notes.txt", Path(temporary) / "report final.pdf"]
@@ -564,8 +564,8 @@ class UploadTests(unittest.TestCase):
         rc.send_key.assert_not_called()
         capture.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_file", return_value=REMOTE_ROOT + "/file-test/page.html")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png")
+    @patch("kitty_kater.clipboard_upload.upload_file", return_value=REMOTE_ROOT + "/file-test/page.html")
+    @patch("kitty_kater.clipboard_upload.capture_png")
     def test_explicit_file_bypasses_clipboard_and_png_validation(self, capture, upload):
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary) / "page.html"
@@ -576,8 +576,8 @@ class UploadTests(unittest.TestCase):
         self.clipboard_files.assert_not_called()
         capture.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_file")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png")
+    @patch("kitty_kater.clipboard_upload.upload_file")
+    @patch("kitty_kater.clipboard_upload.capture_png")
     def test_missing_file_or_folder_never_falls_back_to_preview(self, capture, upload):
         with tempfile.TemporaryDirectory() as temporary:
             for file in (Path(temporary), Path(temporary) / "missing.txt"):
@@ -589,7 +589,7 @@ class UploadTests(unittest.TestCase):
         capture.assert_not_called()
         upload.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_file")
+    @patch("kitty_kater.clipboard_upload.upload_file")
     def test_partial_multi_file_failure_reports_paths_without_pasting(self, upload):
         path = REMOTE_ROOT + "/file-test/first.txt"
         upload.side_effect = [path, RuntimeError("SSH unavailable")]
@@ -610,7 +610,7 @@ class UploadTests(unittest.TestCase):
             source.write_bytes(payload)
             rc = self.make_rc()
             rc.ls.return_value = [{"tabs": [{"windows": [{"id": 7}]}]}]
-            with patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", str(Path(temporary) / "uploads")):
+            with patch("kitty_kater.clipboard_upload.REMOTE_ROOT", str(Path(temporary) / "uploads")):
                 result = upload_to_window(rc, 7, "clip2png", source)
             uploaded = Path(result["path"])
             self.assertEqual(uploaded.name, source.name)
@@ -624,7 +624,7 @@ class UploadTests(unittest.TestCase):
         args = build_parser().parse_args(["--file", "/tmp/report.pdf", "--file", "/tmp/page.html"])
         self.assertEqual(args.file, [Path("/tmp/report.pdf"), Path("/tmp/page.html")])
 
-    @patch("kitty_tab_monitor.clipboard_upload.show_preview")
+    @patch("kitty_kater.clipboard_upload.show_preview")
     def test_preview_shows_one_batch_after_a_successful_paste(self, preview):
         rc = self.make_rc()
         with tempfile.TemporaryDirectory() as folder:
@@ -632,7 +632,7 @@ class UploadTests(unittest.TestCase):
             for source in sources:
                 source.write_bytes(b"fixture")
             paths = [REMOTE_ROOT + "/file-fixture/" + source.name for source in sources]
-            with patch("kitty_tab_monitor.clipboard_upload.upload_file", side_effect=paths):
+            with patch("kitty_kater.clipboard_upload.upload_file", side_effect=paths):
                 def check_preview(_rc, _wid, files, destinations, temporary):
                     self.assertTrue(Path(temporary).is_dir())
                     rc.paste_text.assert_called_once_with(7, " ".join(paths) + " ")
@@ -646,9 +646,9 @@ class UploadTests(unittest.TestCase):
         preview.assert_called_once()
         rc.send_key.assert_not_called()
 
-    @patch("kitty_tab_monitor.clipboard_upload.show_preview")
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-fixture/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.show_preview")
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-fixture/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_snapshot_remains_available_and_preview_failure_preserves_paste(self, _capture, _upload, preview):
         rc = self.make_rc()
 
@@ -667,9 +667,9 @@ class UploadTests(unittest.TestCase):
         self.assertEqual([file.name for file in files], ["snapshot.png"])
         self.assertFalse(files[0].exists())
 
-    @patch("kitty_tab_monitor.clipboard_upload.show_preview")
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-fixture/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.show_preview")
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-fixture/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_preview_skips_rejected_pastes_and_upload_only(self, _capture, _upload, preview):
         rc = self.make_rc()
         rc.paste_text.return_value = False
@@ -689,12 +689,12 @@ class UploadTests(unittest.TestCase):
             after if attaches and rc.send_key.called else before, (3, 3))
         return rc
 
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_local_claude_attaches_the_clipboard_image_once(self, _capture):
         # Claude Code also attaches the clipboard image on any paste, so a pasted path doubles it.
         rc = self.claude_rc()
         with tempfile.TemporaryDirectory() as temporary, \
-                patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", temporary):
+                patch("kitty_kater.clipboard_upload.REMOTE_ROOT", temporary):
             result = upload_to_window(rc, 7, "clip2png")
             self.assertEqual(Path(result["path"]).read_bytes(), b"PNG test")
         rc.send_key.assert_called_once_with(7, "ctrl+v")
@@ -702,26 +702,26 @@ class UploadTests(unittest.TestCase):
         self.assertTrue(result["pasted"])
         self.assertEqual(result["attached"], "clipboard")
 
-    @patch("kitty_tab_monitor.clipboard_upload._ATTACH_POLL_SECONDS", 0.01)
-    @patch("kitty_tab_monitor.clipboard_upload._ATTACH_SECONDS", 0.05)
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload._ATTACH_POLL_SECONDS", 0.01)
+    @patch("kitty_kater.clipboard_upload._ATTACH_SECONDS", 0.05)
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_local_claude_falls_back_to_the_path_when_no_image_appears(self, _capture):
         rc = self.claude_rc(attaches=False)
         with tempfile.TemporaryDirectory() as temporary, \
-                patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", temporary):
+                patch("kitty_kater.clipboard_upload.REMOTE_ROOT", temporary):
             result = upload_to_window(rc, 7, "clip2png")
         rc.send_key.assert_called_once_with(7, "ctrl+v")
         rc.paste_text.assert_called_once_with(7, shlex.quote(result["path"]) + " ")
         self.assertTrue(result["pasted"])
         self.assertNotIn("attached", result)
 
-    @patch("kitty_tab_monitor.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
-    @patch("kitty_tab_monitor.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
+    @patch("kitty_kater.clipboard_upload.upload_png", return_value=REMOTE_ROOT + "/image-test/snapshot.png")
+    @patch("kitty_kater.clipboard_upload.capture_png", side_effect=lambda output, clip: output.write_bytes(b"PNG test"))
     def test_codex_remote_agents_and_copied_files_keep_pasting_paths(self, _capture, _upload):
         remote = self.claude_rc()
         remote.ls.return_value = self.make_rc().ls.return_value
         with tempfile.TemporaryDirectory() as temporary, \
-                patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", temporary):
+                patch("kitty_kater.clipboard_upload.REMOTE_ROOT", temporary):
             source = Path(temporary) / "notes.txt"
             source.write_text("notes")
             cases = (("local Codex", self.claude_rc(prompt="\u203a"), None),
@@ -743,7 +743,7 @@ class UploadTests(unittest.TestCase):
         self.assertFalse(claude_input_box(f"{rule}\n\u276f 1. Yes\n  2. No\n{rule}", (2, 3)))
         self.assertFalse(claude_input_box("output\n\u276f draft\n  ? for shortcuts", (2, 3)))
 
-    @patch("kitty_tab_monitor.kitty_rc.subprocess.run")
+    @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_paste_transport_uses_bracketed_literal_stdin(self, run):
         run.return_value = SimpleNamespace(returncode=0)
         KittyRC(socket="unix:/tmp/kitty-test").paste_text(7, "/tmp/snapshot.png ")
@@ -752,19 +752,7 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs["input"], b"/tmp/snapshot.png ")
 
 
-class InstallerTests(unittest.TestCase):
-    def test_install_is_idempotent_and_preserves_other_settings(self):
-        path = Path(__file__).resolve().parents[1] / "scripts/install_clipboard_shortcut.py"
-        spec = importlib.util.spec_from_file_location("clipboard_installer", str(path))
-        installer = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(installer)
-        original = "font_size 14\nmap cmd+t new_tab\n"
-        block = installer.configuration_block(Path("/tmp/repo space"), "ctrl+alt+cmd+v",
-                                              "/usr/bin/python3", "/path/kitty", "/path/clip2png")
-        updated = installer.update_configuration(original, block)
-        self.assertIn(original, updated)
-        self.assertEqual(updated, installer.update_configuration(updated, block))
-
+class KittenTests(unittest.TestCase):
     def test_native_kitten_works_without_file_global(self):
         path = Path(__file__).resolve().parents[1] / "kittens/copy_clipboard_to_agent.py"
         namespace = {"__name__": "test_kitten"}
@@ -782,10 +770,10 @@ class InstallerTests(unittest.TestCase):
 
 
 class MonitorCompatibilityTests(unittest.TestCase):
-    @patch("kitty_tab_monitor.monitor.decide")
+    @patch("kitty_kater.monitor.decide")
     def test_monitor_does_not_submit_a_pasted_snapshot_path(self, decide):
-        from kitty_tab_monitor.config import Config
-        from kitty_tab_monitor.monitor import Monitor
+        from kitty_kater.config import Config
+        from kitty_kater.monitor import Monitor
         monitor = Monitor(Config(stable_polls=2), lambda message: None)
         monitor.awake = Mock()
         monitor.rc = Mock()
@@ -808,8 +796,8 @@ class MonitorCompatibilityTests(unittest.TestCase):
                      "opt-in native macOS clipboard test")
 class NativeClipboardTests(unittest.TestCase):
     def test_native_regular_files_upload_without_touching_system_clipboard(self):
-        from kitty_tab_monitor.clipboard_upload import _CLIPBOARD_FILES_SCRIPT, _run
-        board_name = "org.kitty-tab-monitor.test." + uuid.uuid4().hex
+        from kitty_kater.clipboard_upload import _CLIPBOARD_FILES_SCRIPT, _run
+        board_name = "org.kitty-kater.test." + uuid.uuid4().hex
         script = _CLIPBOARD_FILES_SCRIPT.replace(
             "$.NSPasteboard.generalPasteboard",
             "$.NSPasteboard.pasteboardWithName(" + json.dumps(board_name) + ")")
@@ -864,9 +852,9 @@ function run(argv) {
                         rc.ls.return_value = [{"tabs": [{"windows": [{"id": 7}]}]}]
                         rc.get_text_with_cursor.return_value = ("\u276f ", (1, 3))
                         rc.paste_text.return_value = True
-                        with patch("kitty_tab_monitor.clipboard_upload._CLIPBOARD_FILES_SCRIPT", script), \
-                             patch("kitty_tab_monitor.clipboard_upload.REMOTE_ROOT", str(Path(temporary) / "uploads")), \
-                             patch("kitty_tab_monitor.clipboard_upload.capture_png") as capture:
+                        with patch("kitty_kater.clipboard_upload._CLIPBOARD_FILES_SCRIPT", script), \
+                             patch("kitty_kater.clipboard_upload.REMOTE_ROOT", str(Path(temporary) / "uploads")), \
+                             patch("kitty_kater.clipboard_upload.capture_png") as capture:
                             copied = clipboard_files()
                             result = upload_to_window(rc, 7, "clip2png", preview=True)
                         capture.assert_not_called()
@@ -888,10 +876,10 @@ function run(argv) {
 @unittest.skipUnless(os.environ.get("KTM_CLIPBOARD_LIVE_TEST"), "opt-in live SSH test")
 class LiveUploadTests(unittest.TestCase):
     def test_native_kitten_launches_background_uploader(self):
-        from kitty_tab_monitor.clipboard_upload import find_window
+        from kitty_kater.clipboard_upload import find_window
         rc = KittyRC()
         window_id = int(os.environ.get("KTM_CLIPBOARD_TEST_WINDOWS", "2,5").split(",")[0])
-        log = Path.home() / ".local/share/kitty-tab-monitor/clipboard-upload.log"
+        log = Path.home() / ".local/share/kitty-kater/clipboard-upload.log"
         position = log.stat().st_size if log.exists() else 0
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary) / "snapshot.png"
@@ -923,7 +911,7 @@ class LiveUploadTests(unittest.TestCase):
             print("Verified native kitty background launch: " + result["path"], flush=True)
 
     def test_upload_generated_png_and_verify_remote_bytes(self):
-        from kitty_tab_monitor.clipboard_upload import _run, find_window
+        from kitty_kater.clipboard_upload import _run, find_window
         payload = base64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==")
         rc = KittyRC()
@@ -942,7 +930,7 @@ class LiveUploadTests(unittest.TestCase):
                 print("Verified upload to " + result["host"] + ": " + result["path"], flush=True)
 
     def test_upload_arbitrary_files_and_verify_remote_bytes(self):
-        from kitty_tab_monitor.clipboard_upload import _run, find_window
+        from kitty_kater.clipboard_upload import _run, find_window
         fixtures = [
             ("notes.txt", b"Synthetic text upload\n"),
             ("report final.pdf", b"%PDF-1.4\nsynthetic transfer fixture\n"),

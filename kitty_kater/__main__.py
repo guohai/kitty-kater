@@ -1,4 +1,4 @@
-"""Command-line entry point for kitty-tab-monitor."""
+"""Command-line entry point for kitty-kater."""
 from __future__ import annotations
 
 import argparse
@@ -25,7 +25,7 @@ def _positive_seconds(value: str) -> float:
 
 def build_parser(default_config: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="kitty-tab-monitor",
+        prog="kitty-kater",
         description="Monitor kitty tabs and automatically answer safe approval prompts.",
     )
     parser.add_argument(
@@ -35,6 +35,10 @@ def build_parser(default_config: str) -> argparse.ArgumentParser:
     parser.add_argument(
         "--dry-run", action="store_true",
         help="log decisions but never type anything",
+    )
+    parser.add_argument(
+        "--setup", action="store_true",
+        help="show what is left to set up (kitty.conf lines, model key), then exit",
     )
     parser.add_argument(
         "--once", action="store_true",
@@ -102,6 +106,9 @@ def main() -> None:
     default_cfg = Path(__file__).resolve().parent.parent / "config.json"
     parser = build_parser(str(default_cfg))
     args = parser.parse_args()
+    if args.setup:
+        from .setup_check import main as setup_main
+        sys.exit(setup_main([]))
 
     cfg = Config.load(args.config)
     if args.dry_run:

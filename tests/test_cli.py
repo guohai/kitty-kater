@@ -7,9 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from kitty_tab_monitor.__main__ import build_parser, main, make_logger
-from kitty_tab_monitor.config import Config
-from kitty_tab_monitor.locking import FileLock
+from kitty_kater.__main__ import build_parser, main, make_logger
+from kitty_kater.config import Config
+from kitty_kater.locking import FileLock
 
 
 class CliTests(unittest.TestCase):
@@ -67,11 +67,11 @@ class MonitorOwnershipTests(unittest.TestCase):
         self.mon.rc.socket = "unix:/tmp/kitty-test"
         self.log = Mock()
         patches = (
-            patch.object(sys, "argv", ["kitty-tab-monitor", "--once"]),
-            patch("kitty_tab_monitor.__main__.Config.load", return_value=self.config),
-            patch("kitty_tab_monitor.__main__.Monitor", return_value=self.mon),
-            patch("kitty_tab_monitor.__main__.make_logger", return_value=self.log),
-            patch("kitty_tab_monitor.__main__.monitor_lock_path", return_value=self.path),
+            patch.object(sys, "argv", ["kitty-kater", "--once"]),
+            patch("kitty_kater.__main__.Config.load", return_value=self.config),
+            patch("kitty_kater.__main__.Monitor", return_value=self.mon),
+            patch("kitty_kater.__main__.make_logger", return_value=self.log),
+            patch("kitty_kater.__main__.monitor_lock_path", return_value=self.path),
         )
         for patcher in patches:
             patcher.start()
@@ -113,7 +113,7 @@ class MonitorOwnershipTests(unittest.TestCase):
             self.assertFalse(contender.acquire())
             raise KeyboardInterrupt
         self.mon.run.side_effect = run
-        with patch.object(sys, "argv", ["kitty-tab-monitor"]):
+        with patch.object(sys, "argv", ["kitty-kater"]):
             main()
         self.log.assert_called_with("stopped")
         self.mon.awake.close.assert_called_once_with()
@@ -138,14 +138,14 @@ class MonitorOwnershipTests(unittest.TestCase):
 
     def test_dry_run_can_inspect_without_claiming_action_ownership(self):
         self.config.dry_run = True
-        with patch("kitty_tab_monitor.__main__.FileLock") as lock:
+        with patch("kitty_kater.__main__.FileLock") as lock:
             main()
         lock.assert_not_called()
         self.mon.tick.assert_called_once_with()
 
 
 class LoggerTests(unittest.TestCase):
-    @patch("kitty_tab_monitor.__main__.time.strftime", return_value="2026-09-01 12:00:00")
+    @patch("kitty_kater.__main__.time.strftime", return_value="2026-09-01 12:00:00")
     def test_console_has_blank_line_but_file_does_not(self, _strftime):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "monitor.log"

@@ -4,7 +4,7 @@ import signal
 import unittest
 from unittest.mock import Mock, patch
 
-from kitty_tab_monitor.keep_awake import (
+from kitty_kater.keep_awake import (
     KeepAwakeLease,
     _backend_command,
     has_running_task,
@@ -140,7 +140,7 @@ class LeaseTests(unittest.TestCase):
         messages = messages if messages is not None else []
         timer_factory = timer_factory or Mock(return_value=Mock())
         with patch(
-            "kitty_tab_monitor.keep_awake._backend_command",
+            "kitty_kater.keep_awake._backend_command",
             return_value=("test-inhibitor", ["inhibit"]),
         ):
             lease = KeepAwakeLease(
@@ -166,7 +166,7 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual(lease.deadline, 115.0)
 
     @unittest.skipIf(os.name == "nt", "POSIX process-group behavior")
-    @patch("kitty_tab_monitor.keep_awake.os.killpg")
+    @patch("kitty_kater.keep_awake.os.killpg")
     def test_expiration_stops_inhibitor_and_releases_lock(self, killpg):
         clock = Clock()
         lock = FakeLock()
@@ -186,7 +186,7 @@ class LeaseTests(unittest.TestCase):
         self.assertIn("after inactivity", messages[-1])
 
     @unittest.skipIf(os.name == "nt", "POSIX process-group behavior")
-    @patch("kitty_tab_monitor.keep_awake.os.killpg")
+    @patch("kitty_kater.keep_awake.os.killpg")
     def test_timer_expires_lease_while_monitor_loop_is_blocked(self, killpg):
         clock = Clock()
         lock = FakeLock()
@@ -220,7 +220,7 @@ class LeaseTests(unittest.TestCase):
         self.assertIn("after inactivity", messages[-1])
 
     @unittest.skipIf(os.name == "nt", "POSIX process-group behavior")
-    @patch("kitty_tab_monitor.keep_awake.os.killpg")
+    @patch("kitty_kater.keep_awake.os.killpg")
     def test_stale_timer_cannot_expire_a_renewed_lease(self, killpg):
         clock = Clock()
         timers = []
@@ -252,7 +252,7 @@ class LeaseTests(unittest.TestCase):
         killpg.assert_called_once_with(process.pid, signal.SIGTERM)
 
     @unittest.skipIf(os.name == "nt", "POSIX process-group behavior")
-    @patch("kitty_tab_monitor.keep_awake.os.killpg")
+    @patch("kitty_kater.keep_awake.os.killpg")
     def test_unchanged_work_cannot_hold_inhibitor_past_lease(self, killpg):
         clock = Clock()
         timers = []
@@ -276,7 +276,7 @@ class LeaseTests(unittest.TestCase):
         killpg.assert_called_once_with(process.pid, signal.SIGTERM)
 
     @unittest.skipIf(os.name == "nt", "POSIX process-group behavior")
-    @patch("kitty_tab_monitor.keep_awake.os.killpg")
+    @patch("kitty_kater.keep_awake.os.killpg")
     def test_bounded_retry_hold_releases_expired_lease(self, killpg):
         clock = Clock()
         lease, popen, process = self.make_lease(clock=clock)
@@ -331,7 +331,7 @@ class LeaseTests(unittest.TestCase):
     def test_unavailable_backend_logs_once(self):
         messages = []
         with patch(
-            "kitty_tab_monitor.keep_awake._backend_command", return_value=(None, None)
+            "kitty_kater.keep_awake._backend_command", return_value=(None, None)
         ):
             lease = KeepAwakeLease(True, 10, messages.append, lock=FakeLock())
 

@@ -605,7 +605,7 @@ def main(argv=None) -> int:
         code = 1
     print(json.dumps(result, ensure_ascii=True), flush=True)
     if args.notify:
-        log = Path.home() / ".local/share/kitty-tab-monitor/clipboard-upload.log"
+        log = Path.home() / ".local/share/kitty-kater/clipboard-upload.log"
         try:
             log.parent.mkdir(parents=True, exist_ok=True)
             with log.open("a") as output:

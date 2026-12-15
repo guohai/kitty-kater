@@ -10,7 +10,7 @@ def monitor_lock_path(socket: str) -> Path:
     if socket.startswith("unix:") and not socket.startswith("unix:@"):
         socket = "unix:" + os.path.realpath(os.path.expanduser(socket[5:]))
     identity = hashlib.sha256(socket.encode()).hexdigest()[:24]
-    return Path("~/.local/share/kitty-tab-monitor").expanduser() / f"monitor-{identity}.lock"
+    return Path("~/.local/share/kitty-kater").expanduser() / f"monitor-{identity}.lock"
 
 
 class FileLock:

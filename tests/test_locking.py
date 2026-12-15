@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from kitty_tab_monitor.locking import FileLock, monitor_lock_path
+from kitty_kater.locking import FileLock, monitor_lock_path
 
 
 class FileLockTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class FileLockTests(unittest.TestCase):
             try:
                 result = subprocess.run([
                     sys.executable, "-c",
-                    "from kitty_tab_monitor.locking import FileLock; "
+                    "from kitty_kater.locking import FileLock; "
                     "import sys; print(FileLock(sys.argv[1]).acquire())",
                     path,
                 ], capture_output=True, text=True, timeout=10)
@@ -46,7 +46,7 @@ class FileLockTests(unittest.TestCase):
             path = str(Path(directory) / "monitor.lock")
             result = subprocess.run([
                 sys.executable, "-c",
-                "from kitty_tab_monitor.locking import FileLock; "
+                "from kitty_kater.locking import FileLock; "
                 "import os,sys; lock=FileLock(sys.argv[1]); "
                 "print(lock.acquire(), flush=True); os._exit(0)",
                 path,

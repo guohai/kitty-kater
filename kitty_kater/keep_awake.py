@@ -61,7 +61,7 @@ _IDLE_PROGRAMS = {
 }
 
 _INTERACTIVE_AGENTS = {"aider", "claude", "codex", "gemini", "opencode"}
-_DEFAULT_LOCK_PATH = "~/.local/share/kitty-tab-monitor/keep-awake.lock"
+_DEFAULT_LOCK_PATH = "~/.local/share/kitty-kater/keep-awake.lock"
 _START_RETRY_SECONDS = 30.0
 
 
@@ -152,7 +152,7 @@ def _backend_command(system: str | None = None, which=None, pid: int | None = No
             return "systemd-inhibit", [
                 inhibitor,
                 "--what=sleep",
-                "--who=kitty-tab-monitor",
+                "--who=kitty-kater",
                 "--why=monitored terminal activity",
                 "--mode=block",
                 *_parent_watch_command(pid),

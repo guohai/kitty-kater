@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from kitty_tab_monitor.safety import Guard
+from kitty_kater.safety import Guard
 
 
 class GuardTests(unittest.TestCase):

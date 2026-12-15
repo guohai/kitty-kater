@@ -17,19 +17,19 @@ import time
 import unittest
 from pathlib import Path
 
-from kitty_tab_monitor.clipboard_upload import (
+from kitty_kater.clipboard_upload import (
     REMOTE_ROOT, _default_clip2png, capture_png, input_identity,
 )
-from kitty_tab_monitor.earlier import tool_env
-from kitty_tab_monitor.kitty_rc import KittyRC, iter_windows
-from kitty_tab_monitor.lightbox import show_preview
+from kitty_kater.earlier import tool_env
+from kitty_kater.kitty_rc import KittyRC, is_own_window, iter_windows
+from kitty_kater.lightbox import show_preview
 
 ROOT = Path(__file__).resolve().parents[1]
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==")
 IMAGE = re.compile(r"\[Image #(\d+)\]")
 # Reused so Claude Code asks to trust the folder only once.
-WORKSPACE = Path.home() / ".cache/kitty-tab-monitor/live-agent"
+WORKSPACE = Path.home() / ".cache/kitty-kater/live-agent"
 # Text the assistant pane must fit to kitty's cells: emoji sequences, flags, combining marks,
 # and languages with their own row-break rules.
 WRAP_SAMPLES = [
@@ -84,10 +84,10 @@ class LiveKittyTests(unittest.TestCase):
         host = self.open_tab(["sh", "-c", "sleep 600"])
         commands = []
 
-        def launch(window_id, command, *, title):
+        def launch(window_id, command, *, title, user_vars=None):
             commands.append(command)
             # The same kitty launch without the keyboard-focus filter, so no focus is taken.
-            return self.rc._launch_overlay(f"id:{window_id}", command, title=title)
+            return self.rc._launch_overlay(f"id:{window_id}", command, title=title, user_vars=user_vars)
 
         self.rc.launch_focused_overlay = launch
         with tempfile.TemporaryDirectory() as temporary:
@@ -100,8 +100,10 @@ class LiveKittyTests(unittest.TestCase):
         copy = Path(commands[0][-1]).parent
         self.assertTrue(copy.is_dir(), "the lightbox lost its files with the uploader's directory")
         overlay = wait_for(lambda: next((w["window_id"] for w in self.tab_windows(host)
-                                         if w["window_title"] == "tab-monitor lightbox"), None), 10)
+                                         if w["window_title"] == "kitty-kater lightbox"), None), 10)
         self.assertTrue(overlay, "the lightbox overlay did not open")
+        shown = next(w for w in self.tab_windows(host) if w["window_id"] == overlay)
+        self.assertTrue(is_own_window(shown), "the monitor would read its own lightbox")
         self.rc._run(["send-text", "--match", f"id:{overlay}", "q"])
         self.assertTrue(wait_for(lambda: not copy.exists(), 10), "the lightbox kept its copy after closing")
 
@@ -109,7 +111,7 @@ class LiveKittyTests(unittest.TestCase):
         # Kitty wraps a row again wherever the pane counted a character narrower than kitty draws it.
         script = (
             "import json, os, sys, time\n"
-            "from kitty_tab_monitor.pane_terminal import WrappedWriter\n"
+            "from kitty_kater.pane_terminal import WrappedWriter\n"
             "width = os.get_terminal_size().columns\n"
             "for shift in range(12):\n"
             "    for text in json.loads(sys.argv[1]):\n"

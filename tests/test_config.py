@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from kitty_tab_monitor.config import Config, monitor_key_problem
+from kitty_kater.config import Config, monitor_key_problem
 
 
 class ConfigTests(unittest.TestCase):

@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from kitty_tab_monitor.llm import (
+from kitty_kater.llm import (
     _extract_json,
     _normalize_decision,
     _post_stream,
@@ -31,8 +31,8 @@ class ExtractJsonTests(unittest.TestCase):
 
 
 class PostStreamTests(unittest.TestCase):
-    @patch("kitty_tab_monitor.llm.time.monotonic", side_effect=[100.0, 120.0, 161.0])
-    @patch("kitty_tab_monitor.llm.urllib.request.urlopen")
+    @patch("kitty_kater.llm.time.monotonic", side_effect=[100.0, 120.0, 161.0])
+    @patch("kitty_kater.llm.urllib.request.urlopen")
     def test_keepalive_stream_cannot_bypass_absolute_timeout(
         self, urlopen, _monotonic
     ):
@@ -48,7 +48,7 @@ class PostStreamTests(unittest.TestCase):
         self.assertEqual(error, "request timed out after 60s")
         self.assertEqual(urlopen.call_args.kwargs["timeout"], 60.0)
 
-    @patch("kitty_tab_monitor.llm.urllib.request.urlopen")
+    @patch("kitty_kater.llm.urllib.request.urlopen")
     def test_accepts_non_streaming_json_gateway_response(self, urlopen):
         response = FakeResponse([
             b'{"choices":[{"message":{"content":"{\\"action\\":\\"none\\"}"}}]}\n'
@@ -64,7 +64,7 @@ class PostStreamTests(unittest.TestCase):
         self.assertEqual(text, '{"action":"none"}')
         self.assertIsNone(error)
 
-    @patch("kitty_tab_monitor.llm.urllib.request.urlopen")
+    @patch("kitty_kater.llm.urllib.request.urlopen")
     def test_streamed_tool_calls_are_assembled_from_their_pieces(self, urlopen):
         def chunk(delta):
             return ("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n").encode()
@@ -97,7 +97,7 @@ class PostStreamTests(unittest.TestCase):
         self.assertEqual(_post_stream(config, {"model": "m"}, tool_calls=calls), ("", None))
         self.assertEqual(calls, [{"id": "j", "name": "show_page", "arguments": "{}"}])
 
-    @patch("kitty_tab_monitor.llm.urllib.request.urlopen")
+    @patch("kitty_kater.llm.urllib.request.urlopen")
     def test_error_object_inside_a_stream_is_reported(self, urlopen):
         urlopen.return_value = FakeResponse([
             b'data: {"error":{"message":"upstream overloaded"}}\n',
@@ -112,7 +112,7 @@ class PostStreamTests(unittest.TestCase):
 
 
 class PromptTests(unittest.TestCase):
-    @patch("kitty_tab_monitor.llm._post_stream")
+    @patch("kitty_kater.llm._post_stream")
     def test_includes_workspace_without_recursively_expanding_screen_text(self, post_stream):
         response = {
             "is_waiting": False,
@@ -216,7 +216,7 @@ class PromptTests(unittest.TestCase):
         self.assertIn("Session: local", user_prompt)
         self.assertIn("literal {workspace}", user_prompt)
 
-    @patch("kitty_tab_monitor.llm._post_stream")
+    @patch("kitty_kater.llm._post_stream")
     def test_named_personal_overrides_replace_default_rules_before_model_call(self, post_stream):
         post_stream.return_value = (json.dumps({
             "is_waiting": True, "action": "none", "text_to_send": "",
@@ -242,7 +242,7 @@ class PromptTests(unittest.TestCase):
         self.assertNotIn("local Docker test database", system)
         self.assertNotIn("approval.preference:", system)
 
-    @patch("kitty_tab_monitor.llm._post_stream")
+    @patch("kitty_kater.llm._post_stream")
     def test_invalid_named_personal_override_never_reaches_the_model(self, post_stream):
         config = SimpleNamespace(
             api_key="test-key", model="test-model", system_prompt="", user_prompt_template="",
@@ -255,7 +255,7 @@ class PromptTests(unittest.TestCase):
         self.assertIn("requires one_time or manual_review", error)
         post_stream.assert_not_called()
 
-    @patch("kitty_tab_monitor.llm._post_stream")
+    @patch("kitty_kater.llm._post_stream")
     def test_auto_mode_flag_enables_auto_mode_preference(self, post_stream):
         post_stream.return_value = (json.dumps({
             "is_waiting": False,
@@ -283,7 +283,7 @@ class PromptTests(unittest.TestCase):
         self.assertNotIn("Treat auto-mode options as unavailable", system_prompt)
         self.assertNotIn("{auto_mode_policy}", system_prompt)
 
-    @patch("kitty_tab_monitor.llm._post_stream")
+    @patch("kitty_kater.llm._post_stream")
     def test_custom_prompt_without_policy_token_gets_preference_appended(
         self, post_stream
     ):
@@ -313,7 +313,7 @@ class PromptTests(unittest.TestCase):
         self.assertIn("Never invent a completion report", system_prompt)
         self.assertIn("all required prerequisites", system_prompt)
 
-    @patch("kitty_tab_monitor.llm._post_stream")
+    @patch("kitty_kater.llm._post_stream")
     def test_retries_blank_model_response_without_json_mode(self, post_stream):
         response = json.dumps({
             "is_waiting": False,
@@ -339,7 +339,7 @@ class PromptTests(unittest.TestCase):
         self.assertEqual(post_stream.call_count, 2)
         self.assertTrue(post_stream.call_args_list[1].args[1]["stream"])
 
-    @patch("kitty_tab_monitor.llm._post_stream", return_value=("", None))
+    @patch("kitty_kater.llm._post_stream", return_value=("", None))
     def test_reports_blank_model_response_after_retry(self, post_stream):
         config = SimpleNamespace(
             api_key="test-key",
@@ -355,7 +355,7 @@ class PromptTests(unittest.TestCase):
         self.assertEqual(error, "empty model response after retry")
         self.assertEqual(post_stream.call_count, 2)
 
-    @patch("kitty_tab_monitor.llm._post_stream")
+    @patch("kitty_kater.llm._post_stream")
     def test_retries_once_after_an_error_inside_the_stream(self, post_stream):
         config = SimpleNamespace(api_key="test-key", base_url="https://example.test/v1", model="test-model",
                                  system_prompt="", user_prompt_template="")
@@ -373,7 +373,7 @@ class PromptTests(unittest.TestCase):
         self.assertEqual(error, "stream error: overloaded")
         self.assertEqual(post_stream.call_count, 4)
 
-    @patch("kitty_tab_monitor.llm._post_stream")
+    @patch("kitty_kater.llm._post_stream")
     def test_marks_remote_session_without_trusting_local_workspace(self, post_stream):
         response = {
             "is_waiting": False,

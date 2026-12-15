@@ -2,13 +2,14 @@
 
 ## Purpose
 
-`kitty-tab-monitor` watches all kitty terminal windows, including background tabs and
-tabs in other kitty OS windows. It detects stable approval prompts, asks an LLM for the
-best safe choice, and sends that choice to the exact kitty window.
+`kitty-kater` (formerly kitty-tab-monitor) watches all kitty terminal windows, including
+background tabs and tabs in other kitty OS windows. It detects stable approval prompts, asks an
+LLM for the best safe choice, and sends that choice to the exact kitty window. Settings, user vars,
+and the remote upload folder keep the `KTM_`/`ktm_` prefix from the old name; do not rename them.
 
 ## Decision Policy
 
-The monitor's approval policy is in [approval-rules.md](kitty_tab_monitor/approval-rules.md).
+The monitor's approval policy is in [approval-rules.md](kitty_kater/approval-rules.md).
 Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompts.
 
 ## LLM Contract
@@ -77,6 +78,8 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
 - Prefer `allow_remote_control socket-only` for local operation. Auto-discover only Unix
   sockets owned by the current user, and require `KTM_SOCKET` when discovery is ambiguous.
 - Exclude the monitor's own kitty window and honor configured title include/exclude rules.
+- Skip windows kitty-kater opens itself by their user var (`ktm_assistant_target` on the pane,
+  `ktm_lightbox` on the lightbox), never by title, so a renamed title cannot expose them.
 - Target terminal windows by kitty window ID even when their tabs are not visible.
 - For a clipboard image sent to Claude Code on this machine, send Claude's Ctrl+V instead of
   pasting the uploaded path, and confirm a new `[Image #N]`. Claude Code attaches the macOS
@@ -109,7 +112,7 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
 ## Assistant Pane
 
 - The pane (`assistant_pane.py`) runs in a kitty split beside its target window, titled
-  `tab-monitor assistant` with user var `ktm_assistant_target`. It reads the target only
+  `kitty-kater assistant` with user var `ktm_assistant_target`. It reads the target only
   through `ls` and `get-text`. Never send text, keys, or focus to the target from the pane.
 - The shortcut and automatic failure help hand work to the pane through a per-window inbox.
   Automatic delivery opens the pane without taking focus, and only while the failed command's
@@ -184,12 +187,34 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
   mosh disconnect counters and SSH/mosh network-error status; connected remote output still
   counts as activity, and other active monitored tabs still renew the shared lease.
 
+## Installer
+
+- `install.sh` is served at `https://kater.sh/kitty` and piped into `sh`. Keep it POSIX `sh` (it
+  must run under dash), keep its body in `main` called on the last line so `sh` reads it all before
+  running, and give child commands `</dev/null` so none reads the rest of the script.
+- Never edit kitty.conf, `.env`, or shell profiles. `setup_check.py` prints what is missing after
+  every install and upgrade, and on `kitty-kater --setup`; kitty.conf lines need absolute paths.
+- Install the newest `v*` tag from v0.7.0 on (the first release with this layout), else `main`, as
+  a detached checkout in `~/.kitty-kater`. Build a first install in a temporary folder beside it.
+  Refuse a folder that is not a kitty-kater checkout or is on a branch (a developer's clone).
+- Carry local edits to tracked files through an upgrade with `git stash`; on a conflict, install
+  the new version and leave the edits in the stash, saying so. Untracked `.env` and
+  `approval-rules.local.md` are never touched.
+- On macOS, do not run `/usr/bin/git` or `/usr/bin/python3` before `xcode-select -p` succeeds:
+  without the command line tools they open an install dialog.
+- Write `~/.local/bin/kitty-kater` only when absent or written by the installer (marker line).
+  Move `~/.local/share/kitty-tab-monitor` to `~/.local/share/kitty-kater` once.
+- Report a running monitor as needing a restart only when its working folder is the install
+  folder; `run.sh` starts it there.
+
 ## Verification
 
 - Keep the implementation dependency-free and compatible with Python 3.8+.
 - Run `python3 -m unittest discover -s tests -v` after behavior changes.
-- Run `python3 -m compileall -q kitty_tab_monitor tests`, `python3 -m json.tool config.json`,
-  `bash -n install.sh run.sh`, and `git diff --check` before handoff.
+- Run `python3 -m compileall -q kitty_kater tests`, `python3 -m json.tool config.json`,
+  `bash -n install.sh run.sh`, `dash -n install.sh` where dash exists, and `git diff --check`
+  before handoff. `tests/test_installer.py` pipes `install.sh` into `sh` and `dash` with a
+  temporary home; run it after changing the installer or the setup report.
 - After changing clipboard upload, the lightbox, kitty launches, or the pane's wrapping, run
   `KTM_LIVE_KITTY_TEST=1 python3 -m unittest tests.test_live_kitty -v` with an image on the
   clipboard. It drives real kitty, tmux, Claude Code, and Codex in background tabs; mocked kitty
