@@ -1,5 +1,6 @@
 """The curl installer and the setup report it prints."""
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +16,15 @@ INSTALLER = (ROOT / "install.sh").read_text()
 def git(directory, *arguments):
     return subprocess.run(["git", "-C", str(directory), "-c", "user.name=test", "-c", "user.email=test@test",
                            *arguments], check=True, capture_output=True, text=True).stdout
+
+
+class HomePageTests(unittest.TestCase):
+    def test_the_home_page_shows_the_readme_install_command(self):
+        command = re.search(r"^curl -fsSL \S+ \| sh$", (ROOT / "README.md").read_text(), re.M).group(0)
+        page = (ROOT / "site/index.html").read_text()
+        shown = [re.sub(r"<[^>]+>", "", code) for code in re.findall(r'<code id="cmd\d?">(.*?)</code>', page)]
+        self.assertEqual(shown, [command, command])
+        self.assertEqual(len(re.findall(r'data-copy="cmd\d?"', page)), 2)
 
 
 class SetupReportTests(unittest.TestCase):

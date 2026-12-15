@@ -1,0 +1,42 @@
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/r2.sh"
+      - ".github/workflows/site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish kater.sh
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload the home page to R2
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          . .github/r2.sh
+          r2_put site/index.html index.html "text/html; charset=utf-8"
+
+      - name: Check kater.sh serves it
+        run: |
+          curl -fsS https://kater.sh/index.html | cmp - site/index.html
+          # R2 has no index page: a Cloudflare URL rewrite rule maps / to /index.html.
+          if curl -fsS https://kater.sh/ | cmp -s - site/index.html; then
+            echo "https://kater.sh/ serves the home page"
+          else
+            echo "::warning::https://kater.sh/ does not serve index.html. Add the URL rewrite rule: path equals / → /index.html."
+          fi

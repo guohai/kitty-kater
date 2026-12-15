@@ -222,6 +222,15 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
   derives R2's S3 credentials from it (key ID = token ID, secret = SHA-256 of the token) and uploads
   with the AWS CLI.
 
+## Home Page
+
+- `site/index.html` is the home page at https://kater.sh. `.github/workflows/site.yml` uploads it to the
+  bucket as `index.html` when `site/` changes on `main`. R2 serves no index page, so a Cloudflare URL
+  rewrite rule maps `/` to `/index.html`.
+- Keep the page one self-contained file with no requests to other sites. It reads the latest version
+  from `/kitty/releases/latest`. Its install command must match the README's; a test checks this.
+- Describe only what the tool does today, in the README's terms.
+
 ## Verification
 
 - Keep the implementation dependency-free and compatible with Python 3.8+.

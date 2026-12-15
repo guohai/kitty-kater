@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kitty-kater</title>
+<meta name="description" content="kitty-kater answers safe coding-agent approvals across kitty tabs, explains any window in a side pane, and sends clipboard files and images to your agents.">
+<meta property="og:title" content="kitty-kater">
+<meta property="og:description" content="Safe coding-agent approvals across kitty tabs, an assistant beside any window, and clipboard uploads to your agents.">
+<meta property="og:url" content="https://kater.sh/">
+<meta name="theme-color" content="#faf8f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 4l7 6h8l7-6v14c0 6-5 10-11 10S5 24 5 18z' fill='%23ea580c'/%3E%3Cellipse cx='11.5' cy='17' rx='1.6' ry='2.6' fill='%23121110'/%3E%3Cellipse cx='20.5' cy='17' rx='1.6' ry='2.6' fill='%23121110'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #faf8f5;
+  --fg: #1c1917;
+  --muted: #57534e;
+  --line: #e7e2db;
+  --card: #ffffff;
+  --accent: #c2410c;
+  --accent-soft: #fdeee3;
+  --term-bg: #1c1917;
+  --term-fg: #e7e5e4;
+  --term-dim: #a8a29e;
+  --term-line: #34302d;
+  --ok: #4ade80;
+  --hold: #fbbf24;
+  --sel: #fb923c;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121110;
+    --fg: #ece8e3;
+    --muted: #a8a29e;
+    --line: #2a2725;
+    --card: #1a1817;
+    --accent: #fb923c;
+    --accent-soft: #2a1a10;
+    --term-bg: #0c0b0a;
+    --term-line: #2a2725;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121110;
+  --fg: #ece8e3;
+  --muted: #a8a29e;
+  --line: #2a2725;
+  --card: #1a1817;
+  --accent: #fb923c;
+  --accent-soft: #2a1a10;
+  --term-bg: #0c0b0a;
+  --term-line: #2a2725;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.6 var(--sans);
+  overflow-wrap: break-word;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+code, kbd, pre { font-family: var(--mono); font-size: 0.9em; }
+:not(pre) > code {
+  background: var(--accent-soft);
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+kbd {
+  display: inline-block;
+  padding: 0.05em 0.45em;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--card);
+  white-space: nowrap;
+}
+.wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+
+/* Header */
+header.top { border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font-weight: 650; letter-spacing: -0.01em; }
+.brand svg { width: 26px; height: 26px; color: var(--accent); flex: none; }
+nav.links { display: flex; gap: 20px; font-size: 15px; }
+nav.links a { color: var(--muted); text-decoration: none; }
+nav.links a:hover { color: var(--fg); }
+
+/* Hero */
+.hero { padding: 72px 0 56px; }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.eyebrow { font: 600 13px/1 var(--mono); color: var(--accent); letter-spacing: 0.04em; margin: 0 0 18px; }
+h1 { font-size: clamp(34px, 5vw, 50px); line-height: 1.08; letter-spacing: -0.03em; margin: 0 0 20px; font-weight: 750;  text-wrap: balance; }
+.lede { font-size: 18px; color: var(--muted); margin: 0 0 28px; max-width: 34em; }
+.install {
+  display: flex; align-items: stretch;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card); overflow: hidden;
+  max-width: 100%;
+}
+.install code {
+  flex: 1; min-width: 0;
+  padding: 13px 14px;
+  white-space: normal;
+  background: none; font-size: 13.5px;
+}
+.install .nw { white-space: nowrap; }
+.install code::before { content: "$ "; color: var(--muted); user-select: none; }
+.copy {
+  flex: none; width: 46px; border: 0; border-left: 1px solid var(--line);
+  background: var(--accent-soft); color: var(--accent);
+  display: grid; place-items: center; cursor: pointer;
+}
+.copy:hover { background: var(--accent); color: var(--bg); }
+.copy svg { width: 18px; height: 18px; }
+.copy .check, .copy.done .clip { display: none; }
+.copy.done .check { display: block; }
+.meta { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+.meta span + span::before { content: "·"; margin: 0 8px; }
+
+/* Terminal mock */
+.term {
+  background: var(--term-bg); color: var(--term-fg);
+  border-radius: 14px; border: 1px solid var(--term-line);
+  box-shadow: 0 24px 60px -24px rgba(28, 25, 23, 0.45);
+  overflow: hidden; min-width: 0;
+}
+.tabs { display: flex; gap: 2px; padding: 10px 12px 0; border-bottom: 1px solid var(--term-line); overflow: hidden; }
+.tabs span {
+  font: 12px/1 var(--mono); color: var(--term-dim);
+  padding: 8px 12px; border-radius: 8px 8px 0 0; white-space: nowrap;
+}
+.tabs span.on { background: #292524; color: var(--term-fg); }
+.tabs i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--hold); margin-right: 7px; vertical-align: 1px; }
+.screen { margin: 0; padding: 18px 18px 6px; font: 13px/1.65 var(--mono); white-space: pre; overflow-x: auto; }
+.screen .dim { color: var(--term-dim); }
+.screen .sel { color: var(--sel); }
+.log { margin: 0; padding: 12px 18px 16px; border-top: 1px dashed var(--term-line); font: 12px/1.7 var(--mono); white-space: pre; overflow-x: auto; color: var(--term-dim); }
+.log .ok { color: var(--ok); }
+.log .hold { color: var(--hold); }
+
+/* Sections */
+section { padding: 64px 0; border-top: 1px solid var(--line); }
+h2 { font-size: clamp(26px, 3.4vw, 34px); letter-spacing: -0.02em; line-height: 1.15; margin: 0 0 12px;  text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 36px; max-width: 40em; font-size: 17px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px 22px 20px; }
+.card h3 { font-size: 17px; margin: 12px 0 8px; letter-spacing: -0.01em; }
+.card p { margin: 0; color: var(--muted); font-size: 15px; }
+.icon { width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
+.icon svg { width: 18px; height: 18px; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+pre.block {
+  margin: 0; padding: 18px 20px; border-radius: 12px;
+  background: var(--term-bg); color: var(--term-fg); border: 1px solid var(--term-line);
+  font-size: 13.5px; line-height: 1.7; overflow-x: auto;
+}
+pre.block .dim { color: var(--term-dim); }
+ol.steps pre.block { margin-top: 10px; font-size: 13px; padding: 14px 16px; }
+ul.checks { list-style: none; padding: 0; margin: 0; }
+ul.checks li { position: relative; padding-left: 28px; margin: 0 0 14px; color: var(--muted); }
+ul.checks li strong { color: var(--fg); font-weight: 600; }
+ul.checks li::before {
+  content: ""; position: absolute; left: 2px; top: 0.5em;
+  width: 12px; height: 7px; border-left: 2px solid var(--accent); border-bottom: 2px solid var(--accent);
+  transform: rotate(-45deg);
+}
+
+ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: 22px; }
+ol.steps li { counter-increment: step; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 14px; }
+ol.steps li::before {
+  content: counter(step);
+  width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); font: 700 14px var(--sans);
+}
+ol.steps h3 { margin: 2px 0 6px; font-size: 17px; }
+ol.steps p { margin: 0; color: var(--muted); }
+ol.steps .install { margin-top: 10px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+td:first-child { white-space: nowrap; width: 1%; padding-right: 24px; }
+td { color: var(--muted); }
+.note { color: var(--muted); font-size: 14px; margin: 16px 0 0; }
+
+footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+footer nav { display: flex; gap: 20px; }
+
+@media (max-width: 900px) {
+  .hero .wrap, .split { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .wrap { padding: 0 16px; }
+  .hero { padding: 48px 0 40px; }
+  section { padding: 48px 0; }
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  nav.links { gap: 14px; }
+  .install code { font-size: 12px; padding: 12px; overflow-wrap: anywhere; }
+  .install .nw { white-space: normal; }
+  ol.steps li { grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
+  .screen { font-size: 11.5px; padding: 14px 14px 4px; }
+  .log { font-size: 11px; padding: 10px 14px 12px; }
+  td:first-child { white-space: normal; width: auto; padding-right: 12px; }
+  kbd { white-space: normal; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="kitty-kater home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4l7 6h8l7-6v14c0 6-5 10-11 10S5 24 5 18z" fill="currentColor"/><ellipse cx="11.5" cy="17" rx="1.6" ry="2.6" fill="var(--bg)"/><ellipse cx="20.5" cy="17" rx="1.6" ry="2.6" fill="var(--bg)"/></svg>
+      kitty-kater
+    </a>
+    <nav class="links" aria-label="Project">
+      <a href="#install">Install</a>
+      <a href="https://github.com/guohai/kitty-kater">GitHub</a>
+      <a href="https://github.com/guohai/kitty-kater/releases">Releases</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">FOR THE KITTY TERMINAL</p>
+      <h1>Keep your coding agents moving, in every tab.</h1>
+      <p class="lede">kitty-kater answers safe approval prompts across kitty tabs, explains any window in a pane beside it, and sends clipboard files and images to your agents. It works with local shells, SSH, mosh, and tmux.</p>
+      <div class="install">
+        <code id="cmd">curl -fsSL <span class="nw">https://kater.sh/kitty/install.sh | sh</span></code>
+        <button class="copy" type="button" data-copy="cmd" aria-label="Copy install command" title="Copy"><svg class="clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>
+      </div>
+      <p class="meta"><span>macOS and Linux</span><span>Python 3.8+</span><span id="version" hidden></span></p>
+    </div>
+
+    <div class="term" role="img" aria-label="A coding agent asks to run a test command in a kitty tab. kitty-kater answers 1 and Enter, and holds a force push for a human.">
+      <div class="tabs" aria-hidden="true"><span class="on"><i></i>api · agent</span><span>web · agent</span><span>logs</span></div>
+<pre class="screen" aria-hidden="true"><span class="dim">●</span> Bash(npm test)
+  <span class="dim">Run the test suite</span>
+
+ Do you want to proceed?
+ <span class="sel">❯ 1. Yes</span>
+   2. Yes, and don't ask again for npm test
+   3. No, and tell it what to do differently</pre>
+<pre class="log" aria-hidden="true">[win 12] <span class="ok">SENT 1 + Enter</span> :: {"context":"npm test",
+  "action":"1 + Enter","reason":"safe test run"}
+[win 31] <span class="hold">⚠ HELD FOR HUMAN REVIEW</span> :: {"context":
+  "git push --force","action":"none",
+  "reason":"force push needs a human"}</pre>
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2>One watcher for every kitty window</h2>
+    <p class="sub">It reads windows through kitty's remote control, including background tabs and other kitty OS windows, and acts only on the window that asked.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <h3>Safe approvals</h3>
+        <p>When an agent stops at a prompt, a model picks the safest choice under your approval rules and types it into that exact window. Anything risky waits for you. Password and secret prompts are never answered.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M13 4v16"/><path d="M16 9h2M16 13h2"/></svg></div>
+        <h3>An assistant beside any window</h3>
+        <p><kbd>Ctrl+Option+Cmd+E</kbd> opens a pane that explains what is on screen: a failed command, an agent's last turn, a log. It reads the window and never types into it. <code>/more</code> pulls earlier output from tmux, SSH, and mosh.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg></div>
+        <h3>Help when a command fails</h3>
+        <p>With <code>--shell-failure-help</code>, a failed shell command gets an explanation and a fix in the pane a second later. Your cursor stays in the shell.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 14l2 2 4-4"/></svg></div>
+        <h3>Clipboard to your agent</h3>
+        <p>Copy files or an image and press <kbd>Ctrl+Option+Cmd+V</kbd>. They reach the agent on this Mac or on a remote host over SSH, and a lightbox previews what was sent.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></div>
+        <h3>Search and pages</h3>
+        <p>Point the assistant at your own SearXNG and it can search the web and read documentation. Ask for a write-up and it opens as a page in your browser.</p>
+      </div>
+      <div class="card">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></div>
+        <h3>Awake while agents work</h3>
+        <p><code>--keep-awake</code> holds off system sleep while work runs and for 10 minutes after. The display still sleeps. Capacity errors are retried after 5, 10, and 30 minutes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="rules">
+  <div class="wrap split">
+    <div>
+      <h2>Your rules, in plain text</h2>
+      <p class="sub">A bundled policy decides what is safe to approve. Tighten it for your own work in <code>approval-rules.local.md</code>, which upgrades never touch.</p>
+      <ul class="checks">
+        <li><strong>Start with <code>--dry-run</code>.</strong> Read each decision in the log before letting it type.</li>
+        <li><strong>Every decision is logged</strong> as one line of JSON with the command, the action, and the reason.</li>
+        <li><strong>Limit it to some tabs</strong> with title rules in <code>config.json</code>.</li>
+      </ul>
+    </div>
+    <pre class="block"><span class="dim"># approval-rules.local.md</span>
+approval.preference: one_time
+approval.test_database: manual_review
+
+- Require human review before running
+  a deployment command.</pre>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap split">
+    <div>
+      <h2>Install in one line</h2>
+      <p class="sub">You need kitty, Python 3.8+, git, and an OpenAI-compatible endpoint with an API key. On macOS, git and Python come with <code>xcode-select --install</code>.</p>
+      <ol class="steps">
+        <li><div>
+          <h3>Run the installer</h3>
+          <p>It puts the code in <code>~/.kitty-kater</code> and a <code>kitty-kater</code> command in <code>~/.local/bin</code>.</p>
+          <div class="install">
+            <code id="cmd2">curl -fsSL <span class="nw">https://kater.sh/kitty/install.sh | sh</span></code>
+            <button class="copy" type="button" data-copy="cmd2" aria-label="Copy install command" title="Copy"><svg class="clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>
+          </div>
+        </div></li>
+        <li><div>
+          <h3>Finish what it prints</h3>
+          <p>It never edits your files. It lists the <code>kitty.conf</code> lines to add, where your model key goes, and how to put it on <code>PATH</code>. Run <code>kitty-kater --setup</code> to see the list again.</p>
+        </div></li>
+        <li><div>
+          <h3>Watch, then let it work</h3>
+          <p>In a kitty tab, preview its decisions first, then start it for real:</p>
+          <pre class="block">kitty-kater --dry-run
+kitty-kater --keep-awake --shell-failure-help</pre>
+        </div></li>
+      </ol>
+      <p class="note">Run the same command to upgrade. Upgrades keep your <code>.env</code>, your rules, and your changes to <code>config.json</code>.</p>
+    </div>
+    <div>
+      <table>
+        <thead><tr><th scope="col">Shortcut</th><th scope="col">What it does</th></tr></thead>
+        <tbody>
+          <tr><td><kbd>Ctrl+Option+Cmd+E</kbd></td><td>Opens the assistant beside the current window, or moves focus between them</td></tr>
+          <tr><td><kbd>Ctrl+Option+Cmd+V</kbd></td><td>Sends clipboard files and images to the agent</td></tr>
+          <tr><td><kbd>Ctrl+Option+Cmd+B</kbd></td><td>Shows or hides the tab bar</td></tr>
+          <tr><td><kbd>Ctrl+Option+Cmd+S</kbd></td><td>Saves this kitty window's tabs as a session</td></tr>
+          <tr><td><kbd>Ctrl+Option+Cmd+L</kbd></td><td>Restores that session</td></tr>
+        </tbody>
+      </table>
+      <p class="note">On Linux, Super takes the place of Cmd, and clipboard upload is a script you run yourself.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>kitty-kater works with the <a href="https://sw.kovidgoyal.net/kitty/">kitty</a> terminal and is not affiliated with it.</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/guohai/kitty-kater">GitHub</a>
+      <a href="https://github.com/guohai/kitty-kater/releases">Releases</a>
+      <a href="https://github.com/guohai/kitty-kater#readme">Docs</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+document.querySelectorAll("[data-copy]").forEach(function (button) {
+  button.addEventListener("click", function () {
+    var text = document.getElementById(button.dataset.copy).textContent;
+    var done = function () {
+      button.classList.add("done");
+      button.setAttribute("aria-label", "Copied");
+      setTimeout(function () {
+        button.classList.remove("done");
+        button.setAttribute("aria-label", "Copy install command");
+      }, 1600);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, function () {});
+    } else {
+      var range = document.createRange();
+      range.selectNodeContents(document.getElementById(button.dataset.copy));
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  });
+});
+fetch("/kitty/releases/latest", { cache: "no-store" })
+  .then(function (response) { return response.ok ? response.text() : ""; })
+  .then(function (version) {
+    version = version.trim();
+    if (/^\d+\.\d+\.\d+$/.test(version)) {
+      var label = document.getElementById("version");
+      label.textContent = "Latest v" + version;
+      label.hidden = false;
+    }
+  })
+  .catch(function () {});
+</script>
+</body>
+</html>
