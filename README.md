@@ -83,7 +83,7 @@ Answers lead with what matters: the task, its results, errors and their causes, 
 
 In the pane:
 
-- **Enter** sends a question. **Shift+Enter** adds a line, and pasted text stays in the draft until you press Enter.
+- **Enter** sends a question. **Shift+Enter** or **Ctrl+J** adds a line, and pasted text stays in the draft until you press Enter.
 - **Esc** closes the pane. **Ctrl+C** stops an answer or clears the draft. **Up/Down** recall earlier questions.
 - `/more [question]` adds 200 earlier lines of output. Repeat it for more. The pane reads tmux history for local panes, and for remote panes behind SSH or mosh through non-interactive SSH. Otherwise it reads Kitty's scrollback. A mosh session without tmux keeps no history: scroll that window up to show the output, then ask again.
 - `/lang <language>` sets the answer language. `/lang auto` restores the default, which follows the language of your latest message.

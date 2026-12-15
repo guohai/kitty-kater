@@ -36,7 +36,7 @@ _TARGET_CHECK = 2.0
 _RELAYOUT_DELAY = 0.15           # let a drag finish before redrawing
 _MORE_STEP = 200
 _HELP = (
-    "Enter sends · Shift+Enter adds a line · Esc closes · Ctrl+C stops an answer\n"
+    "Enter sends · Shift+Enter or Ctrl+J adds a line · Esc closes · Ctrl+C stops an answer\n"
     "/more [question]  add earlier output from the window (repeat for more)\n"
     "/lang <language>  always answer in that language; /lang auto follows yours\n"
     "/clear            forget this window's conversation"

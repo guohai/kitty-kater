@@ -58,6 +58,7 @@ class KeyDecoderTests(unittest.TestCase):
         self.assertEqual(decoder.feed(b"\x1b[27u"), [("key", "escape")])
         self.assertEqual(decoder.feed(b"\x1b[13;2u"), [("key", "shift+enter")])
         self.assertEqual(decoder.feed(b"\x1b[99;5u"), [("key", "ctrl+c")])
+        self.assertEqual(decoder.feed(b"\x1b[106;5u"), [("key", "ctrl+j")])
         self.assertEqual(decoder.feed(b"\r"), [("key", "enter")])
         self.assertEqual(decoder.feed(b"\x1b[D\x1b[1;5C"), [("key", "left"), ("key", "ctrl+right")])
 
@@ -91,6 +92,11 @@ class LineEditorTests(unittest.TestCase):
         editor.handle(("key", "shift+enter"))
         editor.handle(("paste", "pasted\r\nmore"))
         self.assertEqual(editor.text, "line\npasted\nmore")
+        # Kitty sends Ctrl+J as CSI 106;5u in the pane's keyboard mode; other terminals send LF.
+        for event in (("key", "ctrl+j"), *KeyDecoder().feed(b"\n")):
+            editor.handle(event)
+            self.assertTrue(editor.text.endswith("\n"))
+            editor.handle(("key", "backspace"))
         editor.handle(("key", "ctrl+w"))
         editor.handle(("key", "backspace"))
         self.assertEqual(editor.text, "line\npasted")

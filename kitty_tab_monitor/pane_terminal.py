@@ -229,7 +229,7 @@ class KeyDecoder:
 
 
 class LineEditor:
-    """A small multi-line input: Enter submits, Shift+Enter adds a line, Esc closes."""
+    """A small multi-line input: Enter submits, Shift+Enter or Ctrl+J adds a line, Esc closes."""
 
     def __init__(self, history: list | None = None):
         self.text = ""
@@ -248,7 +248,7 @@ class LineEditor:
             return "close"
         elif value == "enter":
             return "submit" if self.text.strip() else None
-        elif value in ("shift+enter", "alt+enter", "ctrl+enter"):
+        elif value in ("shift+enter", "alt+enter", "ctrl+enter", "ctrl+j"):
             self._insert("\n")
         elif value == "ctrl+c":
             if not self.text:
