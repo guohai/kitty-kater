@@ -216,8 +216,11 @@ Never answer password, passphrase, PIN, OTP, token, or other secret-entry prompt
   and `kitty/install.sh`. It then installs from kater.sh on a clean runner and checks the tag.
 - kater.sh serves the installer from the latest release, not from `main`. An installer change goes
   live only with a release.
-- The R2 upload uses repository secrets `CF_ACCOUNT_ID` and `CF_API_TOKEN` (R2 write access to that
-  bucket), as Agora-Build/Atem's release workflow does.
+- The R2 upload uses repository secrets `CF_ACCOUNT_ID` and `CF_API_TOKEN`, named as in
+  Agora-Build/Atem's release workflow. The token is an R2 user token limited to that bucket (Object
+  Read & Write). Cloudflare's own API, which wrangler uses, refuses such a token, so the workflow
+  derives R2's S3 credentials from it (key ID = token ID, secret = SHA-256 of the token) and uploads
+  with the AWS CLI.
 
 ## Verification
 
