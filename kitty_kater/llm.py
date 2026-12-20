@@ -7,6 +7,7 @@ reassembles it. Returns a decision dict:
 """
 from __future__ import annotations
 
+import codecs
 import json
 import re
 import time
@@ -91,6 +92,24 @@ def _headers(cfg) -> dict:
     }
 
 
+def _raw_bytes(text: str) -> bytes:
+    """Bytes of text decoded with surrogateescape, so a split character's halves can rejoin."""
+    try:
+        return text.encode("utf-8", "surrogateescape")
+    except UnicodeEncodeError:              # a lone surrogate from a JSON escape
+        out = bytearray()
+        for char in text:
+            try:
+                out += char.encode("utf-8", "surrogateescape")
+            except UnicodeEncodeError:
+                out += "\ufffd".encode("utf-8")
+        return bytes(out)
+
+
+def _whole(text):
+    return _raw_bytes(text).decode("utf-8", "replace") if isinstance(text, str) else text
+
+
 def _merge_tool_calls(calls: dict, pieces) -> None:
     """Merge streamed tool-call deltas (or whole calls) into {index: {id, name, arguments}}."""
     for position, piece in enumerate(pieces or []):
@@ -115,7 +134,8 @@ def _post_stream(cfg, body: dict, on_text=None, timeout: float = _REQUEST_TIMEOU
 
     def finish_calls():
         if tool_calls is not None:
-            tool_calls.extend(calls[index] for index in sorted(calls))
+            tool_calls.extend({key: _whole(value) for key, value in calls[index].items()}
+                              for index in sorted(calls))
 
     deadline = time.monotonic() + timeout
     req = urllib.request.Request(
@@ -128,13 +148,24 @@ def _post_stream(cfg, body: dict, on_text=None, timeout: float = _REQUEST_TIMEOU
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             parts: list[str] = []
             raw_lines: list[str] = []
+            # Gateways can split one character's UTF-8 bytes across two events. Lines are read with
+            # surrogateescape and text goes through one decoder, so the halves rejoin instead of
+            # each becoming U+FFFD.
+            utf8 = codecs.getincrementaldecoder("utf-8")("replace")
+
+            def emit(piece):
+                if piece:
+                    parts.append(piece)
+                    if on_text is not None:
+                        on_text(piece)
+
             for raw in resp:                       # iterate SSE lines as they arrive
                 if time.monotonic() >= deadline:
                     return None, f"request timed out after {timeout:g}s"
-                line = raw.decode("utf-8", "replace").strip()
+                line = raw.decode("utf-8", "surrogateescape").strip()
                 if not line or not line.startswith("data:"):
                     if line:
-                        raw_lines.append(line)
+                        raw_lines.append(_whole(line))
                     continue
                 payload = line[len("data:"):].strip()
                 if payload == "[DONE]":
@@ -148,16 +179,15 @@ def _post_stream(cfg, body: dict, on_text=None, timeout: float = _REQUEST_TIMEOU
                     detail = obj["error"]
                     if isinstance(detail, dict):
                         detail = detail.get("message") or detail.get("type") or "error"
-                    return None, f"stream error: {str(detail)[:200]}"
+                    return None, f"stream error: {_whole(str(detail))[:200]}"
                 choice = (obj.get("choices") or [{}])[0]
                 _merge_tool_calls(calls, (choice.get("delta") or choice.get("message") or {}).get("tool_calls"))
                 piece = (choice.get("delta") or {}).get("content")
                 if piece is None:                  # non-streaming-shaped chunk
                     piece = (choice.get("message") or {}).get("content")
-                if piece:
-                    parts.append(piece)
-                    if on_text is not None:
-                        on_text(piece)
+                if isinstance(piece, str):
+                    emit(utf8.decode(_raw_bytes(piece)))
+            emit(utf8.decode(b"", final=True))
             text = "".join(parts)
             if text or calls:
                 finish_calls()

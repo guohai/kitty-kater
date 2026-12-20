@@ -65,6 +65,39 @@ class PostStreamTests(unittest.TestCase):
         self.assertIsNone(error)
 
     @patch("kitty_kater.llm.urllib.request.urlopen")
+    def test_a_character_split_across_events_is_joined_not_replaced(self, urlopen):
+        def chunk(content: bytes) -> bytes:
+            return b'data: {"choices":[{"delta":{"content":"' + content + b'"}}]}\n'
+
+        done, state = "成".encode(), "态".encode()
+        urlopen.return_value = FakeResponse([
+            chunk("已完".encode() + done[:2]), chunk(done[2:] + "，处理状".encode() + state[:1]),
+            chunk(state[1:] + b"."), chunk(b"bad \xff end"), b"data: [DONE]\n",
+        ])
+        shown = []
+        config = SimpleNamespace(api_key="test-key", base_url="https://example.test/v1")
+        text, error = _post_stream(config, {"model": "m"}, on_text=shown.append)
+        self.assertEqual(text, "已完成，处理状态.bad \ufffd end")
+        self.assertEqual("".join(shown), text)
+        self.assertIsNone(error)
+
+    @patch("kitty_kater.llm.urllib.request.urlopen")
+    def test_lone_surrogates_and_numeric_call_ids_survive_decoding(self, urlopen):
+        half = "成".encode()[:2]
+        urlopen.return_value = FakeResponse([
+            b'data: {"choices":[{"delta":{"content":"a\\ud800' + half + b'"}}]}\n',
+            b'data: {"choices":[{"delta":{"content":"' + "成".encode()[2:] + b'b","tool_calls":'
+            b'[{"index":0,"id":7,"function":{"name":"web_search","arguments":"{}"}}]}}]}\n',
+            b"data: [DONE]\n",
+        ])
+        calls = []
+        config = SimpleNamespace(api_key="test-key", base_url="https://example.test/v1")
+        text, error = _post_stream(config, {"model": "m"}, tool_calls=calls)
+        self.assertEqual(text, "a\ufffd成b")
+        self.assertEqual(calls, [{"id": 7, "name": "web_search", "arguments": "{}"}])
+        self.assertIsNone(error)
+
+    @patch("kitty_kater.llm.urllib.request.urlopen")
     def test_streamed_tool_calls_are_assembled_from_their_pieces(self, urlopen):
         def chunk(delta):
             return ("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n").encode()
