@@ -27,6 +27,7 @@ from kitty_kater.lightbox import show_preview
 ROOT = Path(__file__).resolve().parents[1]
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==")
+CLAUDE_SESSION = "kitty-kater live"
 IMAGE = re.compile(r"\[Image #(\d+)\]")
 # Reused so Claude Code asks to trust the folder only once.
 WORKSPACE = Path.home() / ".cache/kitty-kater/live-agent"
@@ -151,9 +152,13 @@ class LiveKittyTests(unittest.TestCase):
     def check_single_attachment(self, agent: str, program: str, tmux: str, clip2png: str):
         # A private tmux server, as the agent runs in tmux in daily use.
         server = f"ktm-live-{os.getpid()}-{agent}"
-        window = self.open_tab([tmux, "-L", server, "new-session", "-s", "live", program], cwd=WORKSPACE)
+        # A named Claude session puts its name in the rule above the input.
+        command = [program, "--name", CLAUDE_SESSION] if agent == "claude" else [program]
+        window = self.open_tab([tmux, "-L", server, "new-session", "-s", "live", *command], cwd=WORKSPACE)
         self.addCleanup(subprocess.run, [tmux, "-L", server, "kill-server"], capture_output=True)
         screen = self.wait_for_input(window)
+        if agent == "claude":
+            self.assertRegex(screen, r"─{8,} " + CLAUDE_SESSION, "the session name is not in the rule")
         before = set(IMAGE.findall(screen))
         upload = subprocess.run(
             [sys.executable, str(ROOT / "scripts/copy_clipboard_to_agent.py"), "--window-id", str(window),

@@ -26,7 +26,8 @@ _PNG_HEADER = b"\x89PNG\r\n\x1a\n"
 _HOST = re.compile(r"^(?:[\w.-]+@)?[\w.:[\]-]+$", re.ASCII)
 _PROMPT = re.compile(r"^[ \t]*[>\u276f\u203a\u25b6\u2794\u27a4][ \t]*(.*)$")
 _OPTION = re.compile(r"^\(?\d+[.)]\s+")
-_RULE_LINE = re.compile(r"^[ \t]*\u2500{8,}[ \t]*$")
+# Claude Code can end the rule above its input with the session title.
+_RULE_LINE = re.compile(r"^[ \t]*\u2500{8,}(?:[ \t]+\S.*)?$")
 _IMAGE_TOKEN = re.compile(r"\[Image #(\d+)\]")
 _ATTACH_SECONDS = 6.0
 _ATTACH_POLL_SECONDS = 0.2

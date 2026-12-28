@@ -742,6 +742,9 @@ class UploadTests(unittest.TestCase):
         self.assertFalse(claude_input_box(box.replace("\u276f", "\u203a"), (3, 5)))
         self.assertFalse(claude_input_box(f"{rule}\n\u276f 1. Yes\n  2. No\n{rule}", (2, 3)))
         self.assertFalse(claude_input_box("output\n\u276f draft\n  ? for shortcuts", (2, 3)))
+        titled = f"output\n{rule} Phone manager post-approval\n\u276f\xa0[Image #13] \n{rule}"
+        self.assertTrue(claude_input_box(titled, (3, 14)))
+        self.assertFalse(claude_input_box(f"{rule}x\n\u276f draft\n{rule}", (2, 3)))
 
     @patch("kitty_kater.kitty_rc.subprocess.run")
     def test_paste_transport_uses_bracketed_literal_stdin(self, run):
